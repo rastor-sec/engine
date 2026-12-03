@@ -26,6 +26,34 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 8 | Policy engine: gates, suppressions, CI baseline | done |
 | 9 | Dependency graph in SBOM (CycloneDX dependson) | done |
 | 10 | govulncheck symbol-level reachability for Go | done |
+| 11 | JS/TS symbol usage extraction | done |
+| 12 | JS/TS symbol-level reachability (curated dataset) | done |
+
+## JS/TS symbol-level reachability (stages 11-12)
+
+The engine extracts, per npm package, which exported symbols the project
+actually uses: ES module imports (named, default, namespace, dynamic),
+CommonJS `require` forms (destructuring, namespace, member chains), re-exports
+and TypeScript type-only imports (ignored, they are erased at runtime).
+
+Those usages are correlated with a curated dataset of advisories and the
+symbols they affect (`internal/vulnsymbols/data.json`):
+
+- affected symbol used -> `reachable: true`, `evidence.symbol` names it;
+- package imported but no affected symbol used -> `reachable: false` and the
+  priority is down-weighted;
+- unknown advisories keep the import-level reachability, so the engine never
+  claims "not reachable" without evidence.
+
+The dataset is intentionally small and conservative; every entry names the
+advisory it comes from. Extending it is a data-only change.
+
+Example (same lockfile, different code):
+
+| Project | CVE-2021-23337 (lodash `template`) | Priority |
+|---|---|---|
+| uses `_.template` | reachable, `symbol: template` | 100 |
+| uses only `_.get` | not reachable, `symbol_not_used: [template]` | 66 |
 
 ## Symbol-level reachability for Go (stage 10)
 

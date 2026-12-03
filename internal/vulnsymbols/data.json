@@ -1,0 +1,65 @@
+[
+  {
+    "package": "lodash",
+    "aliases": ["CVE-2021-23337", "GHSA-35jh-r3h4-6jhm"],
+    "symbols": ["template"],
+    "note": "Command injection through the template compiler (_.template)",
+    "source": "GitHub Advisory GHSA-35jh-r3h4-6jhm"
+  },
+  {
+    "package": "lodash",
+    "aliases": ["CVE-2020-8203", "GHSA-p6mc-m468-83gw"],
+    "symbols": ["zipObjectDeep", "zipWith"],
+    "note": "Prototype pollution in zipObjectDeep/zipWith",
+    "source": "GitHub Advisory GHSA-p6mc-m468-83gw"
+  },
+  {
+    "package": "lodash",
+    "aliases": ["CVE-2019-10744", "GHSA-jf85-cpcp-j695"],
+    "symbols": ["defaultsDeep"],
+    "note": "Prototype pollution in defaultsDeep",
+    "source": "GitHub Advisory GHSA-jf85-cpcp-j695"
+  },
+  {
+    "package": "lodash",
+    "aliases": ["CVE-2020-28500", "GHSA-29mw-wpgm-hmr9"],
+    "symbols": ["toNumber", "trim", "trimStart", "trimEnd"],
+    "note": "ReDoS in toNumber/trim helpers (affects < 4.17.21)",
+    "source": "GitHub Advisory GHSA-29mw-wpgm-hmr9"
+  },
+  {
+    "package": "lodash",
+    "aliases": ["CVE-2026-4800", "GHSA-r5fr-rjxr-66jc"],
+    "symbols": ["template"],
+    "note": "Code injection in the template compiler (_.template)",
+    "source": "GitHub Advisory GHSA-r5fr-rjxr-66jc"
+  },
+  {
+    "package": "minimist",
+    "aliases": ["CVE-2021-44906", "GHSA-xvch-5gv4-984h"],
+    "symbols": [],
+    "note": "Prototype pollution affects every invocation of the parser",
+    "source": "GitHub Advisory GHSA-xvch-5gv4-984h"
+  },
+  {
+    "package": "axios",
+    "aliases": ["CVE-2021-3749", "GHSA-cph5-m8f7-6c5x"],
+    "symbols": [],
+    "note": "ReDoS in the request pipeline, independent of the endpoint",
+    "source": "GitHub Advisory GHSA-cph5-m8f7-6c5x"
+  },
+  {
+    "package": "axios",
+    "aliases": ["CVE-2023-45857", "GHSA-wf5p-g6vw-rhxx"],
+    "symbols": [],
+    "note": "XSRF token leakage through every request",
+    "source": "GitHub Advisory GHSA-wf5p-g6vw-rhxx"
+  },
+  {
+    "package": "express",
+    "aliases": ["CVE-2024-43796", "GHSA-qw6h-vgh9-j6wx"],
+    "symbols": [],
+    "note": "XSS via response.redirect, reachable from the HTTP stack",
+    "source": "GitHub Advisory GHSA-qw6h-vgh9-j6wx"
+  }
+]

@@ -106,3 +106,23 @@ independently.
 
 Known limitation: govulncheck findings for the Go standard library are not part
 of the dependency inventory yet and are therefore not reported.
+
+## Stage 11 — JS/TS symbol usage (done)
+
+- Lexer-based extraction for ES modules, CommonJS, TypeScript and JSX.
+- Per-package used-symbol sets with `--exclude` and `node_modules` honored.
+- Type-only imports are ignored (erased at runtime); strings and comments are
+  never parsed as code.
+- Engine records `js_imported`/`imported_symbols` evidence.
+
+## Stage 12 — JS/TS symbol-level reachability (done)
+
+- Curated vulnerable-symbol dataset (advisory -> affected exports), embedded and
+  validated on load; a whole-module entry means every use is affected.
+- Findings are refined: affected symbol used -> reachable and escalated;
+  imported but unused -> not reachable and down-weighted.
+- Evidence: `symbol`, `symbol_source`, `symbol_advisory`, `symbol_not_used`.
+- Verified live: the same CVE scores 100 when the affected symbol is used and
+  66 when the package is imported for other helpers.
+- Limitation: coverage is bounded by the curated dataset; unlisted advisories
+  keep import-level reachability.

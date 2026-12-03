@@ -66,8 +66,11 @@ type Stats struct {
 	// KEVFindings counts findings listed in the CISA KEV catalog.
 	KEVFindings int `json:"kev_findings"`
 	// EPSSHigh counts findings with an EPSS score of at least 0.5.
-	EPSSHigh   int   `json:"epss_high"`
-	DurationMS int64 `json:"duration_ms"`
+	EPSSHigh int `json:"epss_high"`
+	// SymbolFindings counts findings refined by the curated vulnerable-symbol
+	// dataset (JS/TS symbol-level reachability).
+	SymbolFindings int   `json:"symbol_findings"`
+	DurationMS     int64 `json:"duration_ms"`
 	// OSVQueries counts the packages queried, including cache hits.
 	OSVQueries int `json:"osv_queries"`
 }
@@ -289,7 +292,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		warnings = append(warnings, e.threat.Enrich(ctx, findings)...)
 	}
 
-	kevCount, epssHigh := 0, 0
+	kevCount, epssHigh, symbolFindings := 0, 0, 0
 	for i := range findings {
 		if findings[i].Reachable != nil && *findings[i].Reachable && findings[i].Package != nil {
 			reachableCount++
@@ -299,6 +302,9 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		}
 		if findings[i].EPSS != nil && *findings[i].EPSS >= 0.5 {
 			epssHigh++
+		}
+		if findings[i].Evidence != nil && findings[i].Evidence["symbol_source"] == "curated" {
+			symbolFindings++
 		}
 	}
 	sortFindings(findings)
@@ -316,6 +322,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			Reachable:    reachableCount,
 			KEVFindings:  kevCount,
 			EPSSHigh:     epssHigh,
+			SymbolFindings: symbolFindings,
 			DurationMS:   time.Since(start).Milliseconds(),
 			OSVQueries:   len(inventory.Dependencies),
 		},

@@ -31,6 +31,13 @@ func FilterReport(report Report, keep map[string]bool) Report {
 	report.Stats.Reachable = reachable
 	report.Stats.KEVFindings = kev
 	report.Stats.EPSSHigh = epssHigh
+	symbolFindings := 0
+	for _, f := range filtered {
+		if f.Evidence != nil && f.Evidence["symbol_source"] == "curated" {
+			symbolFindings++
+		}
+	}
+	report.Stats.SymbolFindings = symbolFindings
 	// A filtered report is not comparable with a full scan anymore.
 	report.Diff = nil
 	return report

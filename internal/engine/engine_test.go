@@ -175,7 +175,9 @@ func TestScanAnnotatesReachability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The fake OSV reports GHSA-35jh for lodash 4.17.20.
+	// The fake OSV reports GHSA-35jh (lodash/template) for lodash 4.17.20.
+	// src/app.js imports lodash but never calls the affected symbol, so the
+	// curated symbol analysis marks the finding not reachable.
 	var lodash *model.Finding
 	for i := range report.Findings {
 		if report.Findings[i].Package != nil && report.Findings[i].Package.Name == "lodash" {
@@ -185,15 +187,18 @@ func TestScanAnnotatesReachability(t *testing.T) {
 	if lodash == nil {
 		t.Fatal("lodash finding missing")
 	}
-	if lodash.Reachable == nil || !*lodash.Reachable {
-		t.Fatalf("lodash is imported, reachable must be true: %+v", lodash.Reachable)
+	if lodash.Reachable == nil || *lodash.Reachable {
+		t.Fatalf("unused template must be not reachable: %+v", lodash.Reachable)
 	}
-	// high(80) * direct(1.10) * reachable(1.15) = 101 -> clamped to 100.
-	if lodash.Priority != 100 {
+	if lodash.Evidence["symbol_source"] != "curated" {
+		t.Fatalf("symbol evidence: %+v", lodash.Evidence)
+	}
+	// high(80) * direct(1.10) * unreachable(0.75) = 66.
+	if lodash.Priority != 66 {
 		t.Fatalf("priority: %d", lodash.Priority)
 	}
-	if report.Stats.Reachable != 1 {
-		t.Fatalf("reachable stats: %d", report.Stats.Reachable)
+	if report.Stats.SymbolFindings != 1 {
+		t.Fatalf("symbol stats: %d", report.Stats.SymbolFindings)
 	}
 }
 
