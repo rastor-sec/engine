@@ -1,0 +1,101 @@
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/appsecuy/engine/internal/govulncheck"
+	"github.com/appsecuy/engine/internal/model"
+)
+
+func goFinding(purl string) model.Finding {
+	return model.Finding{
+		Fingerprint:  "fp-1",
+		Source:       model.SourceSCA,
+		Type:         model.TypeVulnerableDependency,
+		Title:        "GO-2026-0001 in github.com/go-chi/chi/v5",
+		Severity:     model.SeverityHigh,
+		Priority:     88,
+		ExternalRefs: []string{"CVE-2026-11111", "GHSA-aaaa-bbbb-cccc"},
+		Package: &model.PackageRef{
+			Ecosystem: model.EcosystemGo,
+			Name:      "github.com/go-chi/chi/v5",
+			Version:   "v5.5.0",
+			PURL:      purl,
+		},
+		Evidence: map[string]any{"package": "github.com/go-chi/chi/v5"},
+	}
+}
+
+func hit() govulncheck.Finding {
+	return govulncheck.Finding{
+		OSVID:   "GO-2026-0001",
+		Aliases: []string{"CVE-2026-11111"},
+		Module:  "github.com/go-chi/chi/v5",
+		Package: "github.com/go-chi/chi/v5/middleware",
+		Function: "middleware.Foo",
+		CallPath: []string{"main", "middleware.Foo"},
+	}
+}
+
+func TestApplySymbolReachability(t *testing.T) {
+	purl := "pkg:golang/github.com/go-chi/chi/v5@v5.5.0"
+	findings := []model.Finding{goFinding(purl)}
+	direct := map[string]bool{purl: true}
+
+	matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}, direct)
+	if matched != 1 {
+		t.Fatalf("matched: %d", matched)
+	}
+	f := findings[0]
+	if f.Reachable == nil || !*f.Reachable {
+		t.Fatal("finding must be marked reachable")
+	}
+	if f.Evidence["symbol"] != "middleware.Foo" {
+		t.Errorf("symbol evidence: %+v", f.Evidence)
+	}
+	if f.Evidence["call_path"] != "main -> middleware.Foo" {
+		t.Errorf("call path evidence: %+v", f.Evidence)
+	}
+	// high(80) * direct(1.10) * reachable(1.15) = 101 -> capped 100.
+	if f.Priority != 100 {
+		t.Fatalf("priority: %d", f.Priority)
+	}
+}
+
+func TestApplySymbolReachabilityRequiresReferenceMatch(t *testing.T) {
+	purl := "pkg:golang/github.com/go-chi/chi/v5@v5.5.0"
+	findings := []model.Finding{goFinding(purl)}
+	mismatch := hit()
+	mismatch.Aliases = []string{"CVE-2026-99999"}
+	mismatch.OSVID = "GO-2026-9999"
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{mismatch}, nil); matched != 0 {
+		t.Fatal("unrelated vulnerability must not annotate the finding")
+	}
+	if findings[0].Reachable != nil {
+		t.Fatal("unreachable finding must stay unchanged")
+	}
+}
+
+func TestApplySymbolReachabilitySkipsNonGo(t *testing.T) {
+	f := goFinding("pkg:golang/github.com/go-chi/chi/v5@v5.5.0")
+	f.Package = &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash", Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"}
+	findings := []model.Finding{f}
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}, nil); matched != 0 {
+		t.Fatal("non-Go findings must not be annotated")
+	}
+}
+
+func TestGoModulePresent(t *testing.T) {
+	root := t.TempDir()
+	if goModulePresent(root) {
+		t.Fatal("empty directory is not a Go module")
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !goModulePresent(root) {
+		t.Fatal("go.mod must be detected")
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/appsecuy/engine/internal/model"
+	"github.com/appsecuy/engine/internal/pathfilter"
 )
 
 // defaultTimeout bounds a single Gitleaks execution.
@@ -29,6 +30,10 @@ type Scanner struct {
 	Path string
 	// Timeout bounds one execution.
 	Timeout time.Duration
+	// WorkDir is where the report and generated config are written. It must be
+	// writable; scanned sources may be read-only (CI checkouts). Defaults to a
+	// temporary directory when empty.
+	WorkDir string
 
 	versionOnce sync.Once
 	version     string
@@ -64,21 +69,56 @@ type reportEntry struct {
 	RuleID      string `json:"RuleID"`
 }
 
+// defaultIgnoredDirs are never scanned: caches, dependency stores and the
+// engine's own work directory.
+var defaultIgnoredDirs = []string{
+	".gomodcache", ".gocache", ".gopath", ".npm-cache", ".pnpm-store",
+	"node_modules", "vendor", ".venv", "venv", "__pycache__", ".engine-work",
+	".git",
+}
+
 // Run executes Gitleaks over workDir and returns normalized findings.
-func (s *Scanner) Run(ctx context.Context, workDir string) ([]model.Finding, error) {
+//
+// excludes are relative path prefixes skipped via a generated Gitleaks config
+// (Gitleaks has no path-exclude flag; it only supports allowlist regexes). The
+// config extends the default rules, so detection quality is unchanged.
+func (s *Scanner) Run(ctx context.Context, workDir string, excludes []string) ([]model.Finding, error) {
 	if !s.Available() {
 		return nil, fmt.Errorf("gitleaks binary not found at %q", s.Path)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 
-	reportPath := filepath.Join(workDir, ".gitleaks-report.json")
+	reportDir := s.WorkDir
+	removeReportDir := false
+	if reportDir == "" {
+		dir, err := os.MkdirTemp("", "appsec-gitleaks-*")
+		if err != nil {
+			return nil, fmt.Errorf("gitleaks work dir: %w", err)
+		}
+		reportDir = dir
+		removeReportDir = true
+	} else if err := os.MkdirAll(reportDir, 0o755); err != nil {
+		return nil, fmt.Errorf("gitleaks work dir: %w", err)
+	}
+	if removeReportDir {
+		defer os.RemoveAll(reportDir)
+	}
+	stamp := time.Now().UnixNano()
+	reportPath := filepath.Join(reportDir, fmt.Sprintf("gitleaks-%d-report.json", stamp))
+	configPath := filepath.Join(reportDir, fmt.Sprintf("gitleaks-%d-config.toml", stamp))
 	_ = os.Remove(reportPath)
+	_ = os.Remove(configPath)
 	defer os.Remove(reportPath)
+	defer os.Remove(configPath)
+	if err := writeAllowlistConfig(configPath, excludes); err != nil {
+		return nil, fmt.Errorf("gitleaks config: %w", err)
+	}
 
 	cmd := exec.CommandContext(ctx, s.Path, "detect",
 		"--source", workDir,
 		"--no-git",
+		"--config", configPath,
 		"--report-format", "json",
 		"--report-path", reportPath,
 		"--exit-code", "0",
@@ -120,6 +160,17 @@ func (s *Scanner) resolveVersion(ctx context.Context) {
 	})
 }
 
+// writeAllowlistConfig generates a Gitleaks config that extends the default
+// rules with a path allowlist covering excludes and standard cache dirs.
+func writeAllowlistConfig(path string, excludes []string) error {
+	prefixes := make([]string, 0, len(defaultIgnoredDirs)+len(excludes)+1)
+	prefixes = append(prefixes, defaultIgnoredDirs...)
+	prefixes = append(prefixes, excludes...)
+	prefixes = append(prefixes, ".gitleaks-config.toml")
+	filter := pathfilter.New(prefixes)
+	content := "[extend]\nuseDefault = true\n\n[allowlist]\npaths = [\n  '" + filter.Regex() + "',\n]\n"
+	return os.WriteFile(path, []byte(content), 0o644)
+}
 // normalize converts report entries into findings with redacted evidence.
 func normalize(entries []reportEntry, workDir, toolVersion string) []model.Finding {
 	findings := make([]model.Finding, 0, len(entries))

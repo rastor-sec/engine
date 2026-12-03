@@ -88,3 +88,21 @@ independently.
 - CycloneDX emits `bom-ref` per component, the root application node and the
   full `dependencies` graph; verified on a real 118-package lockfile
   (105 edges, 0 dangling references).
+
+## Stage 10 — Symbol-level reachability (done)
+
+- govulncheck runner parses the tool's concatenated JSON stream and extracts
+  symbol findings with the vulnerable symbol and the call path.
+- Go findings confirmed by govulncheck become `reachable: true` with
+  `symbol`/`call_path` evidence and an escalated priority.
+- govulncheck exit code 3 (vulnerabilities found) is a successful scan, and the
+  callee-first trace order is handled correctly.
+- Exclusions are honored by every scanner through a shared path filter, and
+  Gitleaks artifacts are written to the engine work dir so read-only sources
+  work.
+- OSV records that alias the same CVE (GHSA + GO) are merged into one finding.
+- Verified live on a Go module with a reachable dependency vulnerability:
+  CVE-2022-32149 -> `ParseAcceptLanguage`, priority 100.
+
+Known limitation: govulncheck findings for the Go standard library are not part
+of the dependency inventory yet and are therefore not reported.

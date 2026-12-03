@@ -25,7 +25,33 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 7 | EPSS and KEV exploit intelligence | done |
 | 8 | Policy engine: gates, suppressions, CI baseline | done |
 | 9 | Dependency graph in SBOM (CycloneDX dependson) | done |
-| 10 | govulncheck symbol-level reachability for Go | planned |
+| 10 | govulncheck symbol-level reachability for Go | done |
+
+## Symbol-level reachability for Go (stage 10)
+
+When the `govulncheck` binary is installed (`GOVULNCHECK_PATH`, or `govulncheck`
+on `PATH`) and the scanned directory is a Go module, the engine runs it
+alongside the other scanners. Findings whose vulnerable symbol is actually
+called are marked:
+
+```json
+{
+  "reachable": true,
+  "evidence": {
+    "symbol_reachable": true,
+    "symbol": "ParseAcceptLanguage",
+    "call_path": "main -> ParseAcceptLanguage"
+  }
+}
+```
+
+Module-level hits (the module is imported but the vulnerable function is not
+called) are intentionally ignored. The scan stays green when the tool is
+missing: it degrades to an explicit warning, exactly like secrets scanning.
+`--no-govulncheck` disables the stage.
+
+Known limitation: govulncheck findings for the Go standard library are not part
+of the dependency inventory yet and are therefore not reported.
 
 ## SBOM dependency graph (stage 9)
 

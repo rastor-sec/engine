@@ -55,6 +55,11 @@ type Config struct {
 	KEVFeedURL string
 	// ThreatIntelTTL is how long threat-intel responses are cached.
 	ThreatIntelTTL time.Duration
+
+	// GovulncheckEnabled toggles symbol-level reachability for Go projects.
+	GovulncheckEnabled bool
+	// GovulncheckPath is the govulncheck binary.
+	GovulncheckPath string
 }
 
 // Default returns the default configuration.
@@ -80,6 +85,9 @@ func Default() Config {
 		EPSSAPIBaseURL:     "https://api.first.org/data/v1",
 		KEVFeedURL:         "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
 		ThreatIntelTTL:     24 * time.Hour,
+
+		GovulncheckEnabled: true,
+		GovulncheckPath:    "govulncheck",
 	}
 }
 
@@ -123,6 +131,12 @@ func LoadFrom(getenv func(string) string) Config {
 		cfg.KEVFeedURL = v
 	}
 	cfg.ThreatIntelTTL = duration(getenv("THREAT_INTEL_TTL"), cfg.ThreatIntelTTL)
+	if v := getenv("GOVULNCHECK_ENABLED"); v != "" {
+		cfg.GovulncheckEnabled = v != "false"
+	}
+	if v := getenv("GOVULNCHECK_PATH"); v != "" {
+		cfg.GovulncheckPath = v
+	}
 	return cfg
 }
 

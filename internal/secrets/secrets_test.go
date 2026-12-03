@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -75,6 +76,34 @@ func TestAvailable(t *testing.T) {
 	}
 }
 
+func TestAllowlistConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".gitleaks-config.toml")
+	if err := writeAllowlistConfig(path, []string{"tools", "web\\fixtures"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "useDefault = true") {
+		t.Fatalf("config must extend the default rules: %s", content)
+	}
+	if !strings.Contains(content, "tools") {
+		t.Fatalf("config must exclude tools: %s", content)
+	}
+	// The generated regex must match excluded paths and cache directories.
+	re := regexp.MustCompile(strings.Split(strings.Split(content, "paths = [")[1], "'")[1])
+	for _, path := range []string{"tools/pg/x", "web/fixtures/creds.env", "node_modules/p.json", ".gomodcache/x"} {
+		if !re.MatchString(path) {
+			t.Errorf("allowlist must match %q", path)
+		}
+	}
+	if re.MatchString("src/app.js") {
+		t.Error("allowlist must not match regular sources")
+	}
+}
+
 // TestRunWithRealGitleaks exercises the runner end-to-end when a Gitleaks
 // binary is provided via GITLEAKS_PATH.
 func TestRunWithRealGitleaks(t *testing.T) {
@@ -91,7 +120,7 @@ func TestRunWithRealGitleaks(t *testing.T) {
 		[]byte("api_key = \"5f4dcc3b5aa765d61d8327deb882cf99a1b2c3d4e5f60718293a4b5c6d7e8f9\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	findings, err := scanner.Run(context.Background(), workDir)
+	findings, err := scanner.Run(context.Background(), workDir, nil)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}

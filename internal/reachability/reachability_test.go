@@ -45,7 +45,7 @@ import { sub } from 'lodash/fp'
 		dep(model.EcosystemNPM, "unused-in-imports", "2.0.0"),
 	}
 	analyzer := New(100, 1<<20)
-	got, err := analyzer.Analyze(root, deps)
+	got, err := analyzer.Analyze(root, deps, nil)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestAnalyzeUnknownWithoutSourceFiles(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "README.md", "# project")
 	deps := []model.Dependency{dep(model.EcosystemNPM, "lodash", "4.17.20")}
-	got, err := New(100, 1<<20).Analyze(root, deps)
+	got, err := New(100, 1<<20).Analyze(root, deps, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ from requests.adapters import HTTPAdapter
 		dep(model.EcosystemPyPI, "requests", "2.31.0"),
 		dep(model.EcosystemPyPI, "numpy", "1.26.0"),
 	}
-	got, err := New(100, 1<<20).Analyze(root, deps)
+	got, err := New(100, 1<<20).Analyze(root, deps, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func main() {}
 		dep(model.EcosystemGo, "github.com/other/dep", "v1.0.0"),
 		dep(model.EcosystemGo, "golang.org/x/net", "v0.17.0"),
 	}
-	got, err := New(100, 1<<20).Analyze(root, deps)
+	got, err := New(100, 1<<20).Analyze(root, deps, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestAnalyzeSkipsDependencyDirectories(t *testing.T) {
 	writeFile(t, root, "node_modules/lodash/index.js", "require('other')")
 	writeFile(t, root, "node_modules/evil/package.json", "{}")
 	deps := []model.Dependency{dep(model.EcosystemNPM, "evil", "1.0.0")}
-	got, err := New(100, 1<<20).Analyze(root, deps)
+	got, err := New(100, 1<<20).Analyze(root, deps, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

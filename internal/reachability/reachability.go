@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/appsecuy/engine/internal/model"
+	"github.com/appsecuy/engine/internal/pathfilter"
 )
 
 // Analyzer inspects a workspace for imports.
@@ -70,8 +71,9 @@ type result struct {
 //
 // A nil value means "unknown" (the language was not present in the workspace);
 // true/false are reported only when the relevant sources were inspected.
-func (a *Analyzer) Analyze(root string, deps []model.Dependency) (map[string]*bool, error) {
-	res, err := a.inspect(root)
+// excludes are relative path prefixes skipped during the source walk.
+func (a *Analyzer) Analyze(root string, deps []model.Dependency, excludes []string) (map[string]*bool, error) {
+	res, err := a.inspect(root, excludes)
 	if err != nil {
 		return nil, err
 	}
@@ -108,12 +110,13 @@ func (a *Analyzer) Analyze(root string, deps []model.Dependency) (map[string]*bo
 }
 
 // inspect walks the workspace reading supported source files.
-func (a *Analyzer) inspect(root string) (result, error) {
+func (a *Analyzer) inspect(root string, excludes []string) (result, error) {
 	res := result{
 		jsImports: make(map[string]bool),
 		pyImports: make(map[string]bool),
 		goImports: make(map[string]bool),
 	}
+	filter := pathfilter.New(excludes)
 	read := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -126,6 +129,14 @@ func (a *Analyzer) inspect(root string) (result, error) {
 			if ignoredDirs[strings.ToLower(d.Name())] {
 				return filepath.SkipDir
 			}
+		}
+		if rel, err := filepath.Rel(root, path); err == nil && filter.Excluded(filepath.ToSlash(rel)) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		if read >= a.MaxFiles {

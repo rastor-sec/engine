@@ -8,12 +8,14 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/appsecuy/engine/internal/config"
+	"github.com/appsecuy/engine/internal/govulncheck"
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/osv"
@@ -76,6 +78,7 @@ type Engine struct {
 	secrets *secrets.Scanner
 	reach   *reachability.Analyzer
 	threat  *threatintel.Enricher
+	vc      *govulncheck.Scanner
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
@@ -92,7 +95,10 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 		osv:     osv.New(cfg.OSVAPIBaseURL, nil, cfg.OSVBatchSize, cache),
 		secrets: secrets.New(cfg.GitleaksPath, cfg.ToolTimeout),
 		reach:   reachability.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
+		vc:      govulncheck.New(cfg.GovulncheckPath, cfg.ToolTimeout),
 	}
+	// Scanned sources may be read-only: reports go to the engine work dir.
+	engine.secrets.WorkDir = cfg.WorkDir + "/gitleaks"
 	if cfg.ThreatIntelEnabled {
 		engine.threat = threatintel.New(cfg.EPSSAPIBaseURL, cfg.KEVFeedURL,
 			cfg.WorkDir+"/threatintel", cfg.ThreatIntelTTL)
@@ -135,9 +141,11 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		vulns        map[string][]osv.Vulnerability
 		secretSet    []model.Finding
 		reachable    map[string]*bool
+		symbolHits   []govulncheck.Finding
 		osvErr       error
 		secretsErr   error
 		reachableErr error
+		symbolErr    error
 		mu           sync.Mutex
 	)
 	progress("sca", "querying OSV")
@@ -155,7 +163,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sf, err := e.secrets.Run(ctx, opts.Path)
+			sf, err := e.secrets.Run(ctx, opts.Path, opts.Excludes)
 			mu.Lock()
 			secretSet, secretsErr = sf, err
 			mu.Unlock()
@@ -168,11 +176,28 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		r, err := e.reach.Analyze(opts.Path, inventory.Dependencies)
+		r, err := e.reach.Analyze(opts.Path, inventory.Dependencies, opts.Excludes)
 		mu.Lock()
 		reachable, reachableErr = r, err
 		mu.Unlock()
 	}()
+
+	// Symbol-level reachability for Go is provided by govulncheck when the
+	// tool is installed and the scanned directory is a Go module.
+	govulncheckEnabled := e.cfg.GovulncheckEnabled && e.vc.Available() && goModulePresent(opts.Path)
+	if govulncheckEnabled {
+		progress("govulncheck", "checking symbol reachability")
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hits, err := e.vc.Run(ctx, opts.Path)
+			mu.Lock()
+			symbolHits, symbolErr = hits, err
+			mu.Unlock()
+		}()
+	} else if e.cfg.GovulncheckEnabled && goModulePresent(opts.Path) {
+		warnings = append(warnings, fmt.Sprintf("symbol reachability skipped: govulncheck binary not found at %q", e.cfg.GovulncheckPath))
+	}
 	wg.Wait()
 
 	if osvErr != nil {
@@ -189,10 +214,18 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 
 	var findings []model.Finding
 	directByPURL := make(map[string]bool, len(inventory.Dependencies))
+	byKey := make(map[string]int, len(inventory.Dependencies))
 	for _, dep := range inventory.Dependencies {
 		directByPURL[dep.PURL] = dep.Direct
 		for _, v := range vulns[dep.PURL] {
-			findings = append(findings, buildFinding(dep, v))
+			f := buildFinding(dep, v)
+			key := dedupeKey(f)
+			if idx, ok := byKey[key]; ok {
+				findings[idx] = mergeFindings(findings[idx], f)
+				continue
+			}
+			byKey[key] = len(findings)
+			findings = append(findings, f)
 		}
 	}
 	findings = append(findings, secretSet...)
@@ -208,8 +241,16 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		}
 		findings[i].Reachable = r
 		findings[i].Priority = priority(findings[i].Severity, directByPURL[findings[i].Package.PURL], r)
-		if r != nil && *r {
-			reachableCount++
+	}
+
+	// Symbol-level reachability (best-effort): govulncheck proves that the
+	// vulnerable function is actually called from an entry point.
+	if govulncheckEnabled {
+		if symbolErr != nil {
+			warnings = append(warnings, fmt.Sprintf("govulncheck unavailable: %v", symbolErr))
+		} else {
+			matched := applySymbolReachability(findings, symbolHits, directByPURL)
+			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed at symbol level", len(symbolHits), matched))
 		}
 	}
 
@@ -221,6 +262,9 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 
 	kevCount, epssHigh := 0, 0
 	for i := range findings {
+		if findings[i].Reachable != nil && *findings[i].Reachable && findings[i].Package != nil {
+			reachableCount++
+		}
 		if findings[i].KEV {
 			kevCount++
 		}
@@ -247,6 +291,62 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			OSVQueries:   len(inventory.Dependencies),
 		},
 	}, nil
+}
+
+// dedupeKey identifies a finding by package plus its canonical vulnerability
+// identifier. OSV can return multiple records for the same issue (for example a
+// GHSA entry and a Go-specific GO entry sharing a CVE); they must collapse into
+// one finding.
+func dedupeKey(f model.Finding) string {
+	ref := ""
+	for _, r := range f.ExternalRefs {
+		if strings.HasPrefix(r, "CVE-") {
+			ref = r
+			break
+		}
+	}
+	if ref == "" && len(f.ExternalRefs) > 0 {
+		ref = f.ExternalRefs[0]
+	}
+	if f.Package == nil {
+		return f.Fingerprint
+	}
+	return f.Package.PURL + "|" + ref
+}
+
+// mergeFindings merges a duplicate record into an existing finding, keeping the
+// strongest severity, priority, CVSS data and the union of identifiers.
+func mergeFindings(existing, duplicate model.Finding) model.Finding {
+	for _, ref := range duplicate.ExternalRefs {
+		if !slices.Contains(existing.ExternalRefs, ref) {
+			existing.ExternalRefs = append(existing.ExternalRefs, ref)
+		}
+	}
+	if duplicate.Severity.Rank() > existing.Severity.Rank() {
+		existing.Severity = duplicate.Severity
+	}
+	if duplicate.Priority > existing.Priority {
+		existing.Priority = duplicate.Priority
+	}
+	if existing.CVSSScore == nil && duplicate.CVSSScore != nil {
+		existing.CVSSScore = duplicate.CVSSScore
+		existing.CVSSVector = duplicate.CVSSVector
+	}
+	if existing.FixVersion == "" && duplicate.FixVersion != "" {
+		existing.FixVersion = duplicate.FixVersion
+	}
+	if len(duplicate.Description) > len(existing.Description) {
+		existing.Description = duplicate.Description
+	}
+	for key, value := range duplicate.Evidence {
+		if _, ok := existing.Evidence[key]; !ok {
+			if existing.Evidence == nil {
+				existing.Evidence = map[string]any{}
+			}
+			existing.Evidence[key] = value
+		}
+	}
+	return existing
 }
 
 // buildFinding converts an OSV vulnerability for a dependency into a finding.
