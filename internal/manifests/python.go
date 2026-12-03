@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // requirementLine matches "package==version" and "package===version" entries,

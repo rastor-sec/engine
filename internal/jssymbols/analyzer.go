@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rastro/engine/internal/pathfilter"
+	"github.com/rastro-sec/engine/internal/pathfilter"
 )
 
 // Usage is what a project uses from one package.

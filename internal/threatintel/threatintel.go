@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // epssChunkSize bounds CVE identifiers per EPSS request.

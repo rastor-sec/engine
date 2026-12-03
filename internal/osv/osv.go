@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rastro/engine/internal/cvss"
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/cvss"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // detailCacheKey prefixes detail entries in the shared cache.

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // Options controls SBOM rendering.

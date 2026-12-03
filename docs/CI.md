@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: rastro/engine@v0.1.0
+      - uses: rastro-sec/engine@v0.1.0
         with:
           path: .
           policy: .rastro.yml
@@ -56,7 +56,7 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: rastro/engine@v0.1.0
+- uses: rastro-sec/engine@v0.1.0
   with:
     path: .
     policy: .rastro.yml
@@ -109,6 +109,6 @@ Gitleaks binary:
 docker run --rm \
   -v "$PWD:/src:ro" \
   -v "$PWD/out:/out" \
-  ghcr.io/rastro/engine:latest \
+  ghcr.io/rastro-sec/engine:latest \
   scan --path /src --format json --out /out/report.json
 ```

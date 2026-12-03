@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 func TestDedupeKeyUsesCVE(t *testing.T) {

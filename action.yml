@@ -65,7 +65,7 @@ runs:
 
         version="$INPUT_VERSION"
         if [ "$version" = "latest" ]; then
-          version=$(curl -sSfL https://api.github.com/repos/rastro/engine/releases/latest \
+          version=$(curl -sSfL https://api.github.com/repos/rastro-sec/engine/releases/latest \
             | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
         fi
         if [ -z "$version" ]; then
@@ -77,7 +77,7 @@ runs:
 
         install_dir="$RUNNER_TEMP/rastro"
         mkdir -p "$install_dir"
-        url="https://github.com/rastro/engine/releases/download/${tag}/rastro_${clean}_${os}_${arch}.tar.gz"
+        url="https://github.com/rastro-sec/engine/releases/download/${tag}/rastro_${clean}_${os}_${arch}.tar.gz"
         echo "Installing $url"
         curl -sSfL "$url" | tar -xz -C "$install_dir"
         echo "$install_dir" >> "$GITHUB_PATH"

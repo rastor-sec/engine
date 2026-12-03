@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rastro/engine/internal/engine"
+	"github.com/rastro-sec/engine/internal/engine"
 )
 
 // fakeOSV answers the two-step OSV protocol for lodash 4.17.20.

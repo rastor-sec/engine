@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // sarifLog is a SARIF 2.1.0 document.
@@ -92,7 +92,7 @@ func SARIF(findings []model.Finding, engineVersion string) ([]byte, error) {
 			Tool: sarifTool{Driver: sarifDriver{
 				Name:           "rastro",
 				Version:        engineVersion,
-				InformationURI: "https://github.com/rastro/engine",
+				InformationURI: "https://github.com/rastro-sec/engine",
 			}},
 			Results: results,
 		}},

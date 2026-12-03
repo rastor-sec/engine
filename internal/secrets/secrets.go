@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rastro/engine/internal/model"
-	"github.com/rastro/engine/internal/pathfilter"
+	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/pathfilter"
 )
 
 // defaultTimeout bounds a single Gitleaks execution.

@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rastro/engine/internal/config"
-	"github.com/rastro/engine/internal/engine"
-	"github.com/rastro/engine/internal/store"
+	"github.com/rastro-sec/engine/internal/config"
+	"github.com/rastro-sec/engine/internal/engine"
+	"github.com/rastro-sec/engine/internal/store"
 )
 
 const testToken = "test-token"

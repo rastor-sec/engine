@@ -15,14 +15,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rastro/engine/internal/api"
-	"github.com/rastro/engine/internal/config"
-	"github.com/rastro/engine/internal/engine"
-	"github.com/rastro/engine/internal/manifests"
-	"github.com/rastro/engine/internal/model"
-	"github.com/rastro/engine/internal/policy"
-	"github.com/rastro/engine/internal/report"
-	"github.com/rastro/engine/internal/store"
+	"github.com/rastro-sec/engine/internal/api"
+	"github.com/rastro-sec/engine/internal/config"
+	"github.com/rastro-sec/engine/internal/engine"
+	"github.com/rastro-sec/engine/internal/manifests"
+	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/policy"
+	"github.com/rastro-sec/engine/internal/report"
+	"github.com/rastro-sec/engine/internal/store"
 )
 
 // version is the engine version, injectable at build time with -ldflags.

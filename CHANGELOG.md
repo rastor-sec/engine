@@ -51,4 +51,4 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
-[0.1.0]: https://github.com/rastro/engine/releases/tag/v0.1.0
+[0.1.0]: https://github.com/rastro-sec/engine/releases/tag/v0.1.0

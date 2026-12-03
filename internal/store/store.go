@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rastro/engine/internal/engine"
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/engine"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 // ScanSummary is a persisted scan without its artifact payloads.

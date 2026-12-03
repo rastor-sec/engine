@@ -14,16 +14,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rastro/engine/internal/config"
-	"github.com/rastro/engine/internal/govulncheck"
-	"github.com/rastro/engine/internal/jssymbols"
-	"github.com/rastro/engine/internal/manifests"
-	"github.com/rastro/engine/internal/model"
-	"github.com/rastro/engine/internal/osv"
-	"github.com/rastro/engine/internal/policy"
-	"github.com/rastro/engine/internal/reachability"
-	"github.com/rastro/engine/internal/secrets"
-	"github.com/rastro/engine/internal/threatintel"
+	"github.com/rastro-sec/engine/internal/config"
+	"github.com/rastro-sec/engine/internal/govulncheck"
+	"github.com/rastro-sec/engine/internal/jssymbols"
+	"github.com/rastro-sec/engine/internal/manifests"
+	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/osv"
+	"github.com/rastro-sec/engine/internal/policy"
+	"github.com/rastro-sec/engine/internal/reachability"
+	"github.com/rastro-sec/engine/internal/secrets"
+	"github.com/rastro-sec/engine/internal/threatintel"
 )
 
 // Report is the complete result of a scan.

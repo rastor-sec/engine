@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rastro/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/model"
 )
 
 func sampleInventory() model.Inventory {

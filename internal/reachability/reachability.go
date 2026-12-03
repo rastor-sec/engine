@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/rastro/engine/internal/model"
-	"github.com/rastro/engine/internal/pathfilter"
+	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastro-sec/engine/internal/pathfilter"
 )
 
 // Analyzer inspects a workspace for imports.

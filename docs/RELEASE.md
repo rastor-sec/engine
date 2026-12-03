@@ -4,7 +4,7 @@ This checklist describes how to publish a new release.
 
 ## Prerequisites
 
-- Push access to `github.com/rastro/engine`.
+- Push access to `github.com/rastro-sec/engine`.
 - GitHub Actions enabled. The release workflow uses the repository
   `GITHUB_TOKEN`; no extra secret is required.
 - The default branch is green: formatting, vet, race tests, coverage gate and
@@ -47,18 +47,18 @@ The `Release` workflow then:
 1. Builds `rastro` for linux/darwin/windows and amd64/arm64 with the version
    injected through ldflags.
 2. Publishes archives, `checksums.txt` and generated release notes.
-3. Builds and pushes the multi-arch image to `ghcr.io/rastro/engine`.
+3. Builds and pushes the multi-arch image to `ghcr.io/rastro-sec/engine`.
 
 ## Verify the release
 
 - The release page lists six archives plus `checksums.txt`; `LICENSE` and
   `README.md` are included in each archive.
 - `./rastro version` prints the tagged version.
-- `docker run --rm ghcr.io/rastro/engine:v0.1.0 version` prints the same version.
+- `docker run --rm ghcr.io/rastro-sec/engine:v0.1.0 version` prints the same version.
 - The GitHub Action resolves `latest` and runs:
 
 ```yaml
-- uses: rastro/engine@v0.1.0
+- uses: rastro-sec/engine@v0.1.0
   with:
     path: .
     policy: .rastro.yml
