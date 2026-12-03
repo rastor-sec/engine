@@ -61,14 +61,13 @@ Social preview**. Suggested alt text:
 
 ## Organization avatar
 
-Upload `docs/assets/logo.png` (512x512) as the `rastor-sec` organization avatar.
+Upload `docs/assets/logo.png` (310x310) as the `rastor-sec` organization avatar.
 GitHub crops avatars to a circle; the mark is centered and safe.
 
-Both images are regenerated with:
-
-```bash
-python tools/social.py
-```
+The canonical brand files live in the landing repository under
+`rastro-sec/rastro-sec.github.io/assets`. Copy `logo.svg`, `logo.png` and
+`social-preview.png` here when the brand changes; the old generator was removed
+so it cannot overwrite the new mark.
 
 ## Repository settings checklist
 
