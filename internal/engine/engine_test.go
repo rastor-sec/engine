@@ -190,6 +190,12 @@ func TestScanAnnotatesReachability(t *testing.T) {
 	if lodash.Reachable == nil || *lodash.Reachable {
 		t.Fatalf("unused template must be not reachable: %+v", lodash.Reachable)
 	}
+	if lodash.Reachability != model.ReachabilityNotUsed {
+		t.Fatalf("evidence: %q", lodash.Reachability)
+	}
+	if report.Stats.Reachability["not_used"] != 1 || report.Stats.Reachable != 0 {
+		t.Fatalf("reachability stats: %+v", report.Stats)
+	}
 	if lodash.Evidence["symbol_source"] != "curated" {
 		t.Fatalf("symbol evidence: %+v", lodash.Evidence)
 	}
@@ -218,6 +224,9 @@ func TestScanDownweightsUnusedVulnerablePackage(t *testing.T) {
 	if f.Reachable == nil || *f.Reachable {
 		t.Fatalf("unused package must be reachable=false: %+v", f.Reachable)
 	}
+	if f.Reachability != model.ReachabilityNotImported {
+		t.Fatalf("evidence: %q", f.Reachability)
+	}
 	// high(80) * direct(1.10) * unreachable(0.75) = 66.
 	if f.Priority != 66 {
 		t.Fatalf("priority: %d", f.Priority)
@@ -235,6 +244,9 @@ func TestScanKeepsUnknownReachabilityWhenNoSources(t *testing.T) {
 	for _, f := range report.Findings {
 		if f.Reachable != nil {
 			t.Fatalf("without source files reachability must remain unknown: %+v", f)
+		}
+		if f.Reachability != model.ReachabilityUnknown {
+			t.Fatalf("evidence must be unknown: %q", f.Reachability)
 		}
 	}
 }

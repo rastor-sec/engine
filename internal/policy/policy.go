@@ -30,6 +30,9 @@ type Policy struct {
 	// FailOnReachable lists severities that block only when the vulnerable
 	// package is reachable from the project code.
 	FailOnReachable []string `yaml:"fail_on_reachable"`
+	// ReachableEvidence is the minimum evidence required for
+	// fail_on_reachable: symbol (default), module or import.
+	ReachableEvidence string `yaml:"reachable_evidence"`
 	// Ignore accepts specific findings by fingerprint.
 	Ignore []IgnoreRule `yaml:"ignore"`
 }
@@ -43,7 +46,7 @@ type IgnoreRule struct {
 
 // Default returns the default policy: critical findings block the gate.
 func Default() Policy {
-	return Policy{Version: 1, FailOn: []string{"critical"}}
+	return Policy{Version: 1, FailOn: []string{"critical"}, ReachableEvidence: "module"}
 }
 
 // Load reads and validates a policy file.
@@ -61,6 +64,14 @@ func Load(path string) (Policy, error) {
 	}
 	if p.Version != 1 {
 		return Policy{}, fmt.Errorf("unsupported policy version %d", p.Version)
+	}
+	if p.ReachableEvidence == "" {
+		p.ReachableEvidence = "module"
+	}
+	switch p.ReachableEvidence {
+	case "symbol", "module", "import":
+	default:
+		return Policy{}, fmt.Errorf("unsupported reachable_evidence %q (use symbol, module or import)", p.ReachableEvidence)
 	}
 	for _, list := range [][]string{p.FailOn, p.FailOnReachable} {
 		for _, sev := range list {
@@ -140,7 +151,7 @@ func Evaluate(p Policy, findings []model.Finding, now time.Time) Result {
 			result.Expired = append(result.Expired, status)
 		}
 		blocking := failOn[string(f.Severity)]
-		if !blocking && failOnReachable[string(f.Severity)] && f.Reachable != nil && *f.Reachable {
+		if !blocking && failOnReachable[string(f.Severity)] && findingEvidence(f).Satisfies(minEvidence(p)) {
 			blocking = true
 		}
 		if blocking {
@@ -157,4 +168,30 @@ func severitySet(list []string) map[string]bool {
 		set[sev] = true
 	}
 	return set
+}
+
+// minEvidence maps the policy setting to the evidence threshold.
+func minEvidence(p Policy) model.ReachabilityEvidence {
+	switch p.ReachableEvidence {
+	case "import":
+		return model.ReachabilityImport
+	case "symbol":
+		return model.ReachabilitySymbol
+	case "module":
+		return model.ReachabilityModule
+	default:
+		return model.ReachabilityModule
+	}
+}
+
+// findingEvidence returns the finding's evidence level, falling back to the
+// legacy boolean for findings serialized before the evidence field existed.
+func findingEvidence(f model.Finding) model.ReachabilityEvidence {
+	if f.Reachability != "" {
+		return f.Reachability
+	}
+	if f.Reachable != nil && *f.Reachable {
+		return model.ReachabilityImport
+	}
+	return model.ReachabilityUnknown
 }

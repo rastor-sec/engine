@@ -5,4 +5,5 @@
 version: 1
 fail_on: [critical]
 fail_on_reachable: [high]
+reachable_evidence: module
 ignore: []

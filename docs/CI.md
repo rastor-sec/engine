@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: rastor-sec/engine@v0.2.1
+      - uses: rastor-sec/engine@v0.3.0
         with:
           path: .
           policy: .rastor.yml
@@ -61,7 +61,7 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: rastor-sec/engine@v0.2.1
+- uses: rastor-sec/engine@v0.3.0
   with:
     path: .
     policy: .rastor.yml
@@ -91,6 +91,7 @@ optional expiry date. An expired suppression stops hiding the finding:
 version: 1
 fail_on: [critical]
 fail_on_reachable: [high]
+reachable_evidence: module     # symbol, module (default) or import
 ignore:
   - fingerprint: "210491f4..."   # from the findings output
     reason: "Accepted risk, tracked in JIRA-123"

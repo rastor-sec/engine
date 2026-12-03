@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- Every SCA finding now carries a `reachability` evidence level: `symbol`,
+  `module`, `import`, `not_used`, `not_imported` or `unknown`. The level is
+  exposed in JSON, SARIF properties and `stats.reachability`.
+- Policies accept `reachable_evidence: symbol | module | import`. The default is
+  `module`: symbol- and module-level evidence can block, import-only evidence is
+  opt-in.
+- Go module-level govulncheck hits are recorded as `module` evidence instead of
+  being discarded.
+
+### Changed (breaking)
+
+- `fail_on_reachable` no longer treats an import as sufficient by default. Set
+  `reachable_evidence: import` to restore the previous behavior.
+- Priorities are evidence-aware: symbol +15%, module +10%, import +5%, negative
+  evidence -25%. The 100/66 lodash example is unchanged.
+- JS/TS advisories outside the curated dataset stay at `import`, not
+  `reachable: true` with symbol semantics.
+
 ## [0.2.1] - 2026-12-03
 
 ### Fixed
@@ -85,6 +107,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.3.0]: https://github.com/rastor-sec/engine/releases/tag/v0.3.0
 [0.2.1]: https://github.com/rastor-sec/engine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rastor-sec/engine/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rastor-sec/engine/releases/tag/v0.1.0

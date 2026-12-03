@@ -22,6 +22,7 @@ func TestSARIFStructure(t *testing.T) {
 			CVSSScore:    &score,
 			CVSSVector:   "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
 			Reachable:    &reachable,
+			Reachability: model.ReachabilitySymbol,
 			FixVersion:   "4.17.21",
 			Package: &model.PackageRef{
 				Ecosystem: model.EcosystemNPM, Name: "lodash", Version: "4.17.20",
@@ -93,6 +94,9 @@ func TestSARIFStructure(t *testing.T) {
 	}
 	if sca.Properties["severity"] != "high" || sca.Properties["reachable"] != true {
 		t.Errorf("properties: %+v", sca.Properties)
+	}
+	if sca.Properties["reachability"] != "symbol" {
+		t.Errorf("reachability property: %+v", sca.Properties)
 	}
 	if sca.Locations[0].PhysicalLocation.ArtifactLocation.URI != "package-lock.json" {
 		t.Errorf("location: %+v", sca.Locations)

@@ -26,7 +26,7 @@ import (
 )
 
 // version is the engine version, injectable at build time with -ldflags.
-var version = "0.2.1"
+var version = "0.3.0"
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")
@@ -240,7 +240,17 @@ func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, 
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
 	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
 	if stats.Reachable > 0 {
-		fmt.Fprintf(os.Stderr, " (%d reachable)", stats.Reachable)
+		parts := make([]string, 0, 3)
+		for _, level := range []string{"symbol", "module", "import"} {
+			if count := stats.Reachability[level]; count > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", count, level))
+			}
+		}
+		if len(parts) > 0 {
+			fmt.Fprintf(os.Stderr, " (%d reachable: %s)", stats.Reachable, strings.Join(parts, ", "))
+		} else {
+			fmt.Fprintf(os.Stderr, " (%d reachable)", stats.Reachable)
+		}
 	}
 	if stats.KEVFindings > 0 {
 		fmt.Fprintf(os.Stderr, " (%d KEV)", stats.KEVFindings)

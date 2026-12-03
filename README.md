@@ -9,19 +9,22 @@
 
 Rastor is a self-contained software supply-chain analysis engine for npm, pnpm,
 yarn, Go and PyPI projects. It finds the vulnerabilities that actually matter:
-it matches dependencies against OSV with real CVSS v3.1 scores, proves whether
-vulnerable code is reachable at symbol level (Go and JS/TS), enriches findings
+it matches dependencies against OSV with real CVSS v3.1 scores, records
+reachability evidence (symbol, module, import or unknown), enriches findings
 with EPSS and CISA KEV, and turns all of it into standard artifacts — JSON,
 SARIF 2.1.0 and CycloneDX 1.5 SBOMs with a real dependency graph.
 
 ## Why Rastor
 
-- **Symbol-level reachability, not just imports.** A lodash CVE that only
-  affects `_.template` is reachable when you call `template` (priority 100) and
-  not when you only use `_.get` (priority 66). Same lockfile, different risk.
+- **Evidence, not a boolean.** Every SCA finding carries a `reachability` level:
+  `symbol` (the affected function is used), `module` (the advisory affects the
+  whole package and it is imported), `import` (only the import was observed),
+  `not_used`/`not_imported`, or `unknown`. A lodash CVE that only affects
+  `_.template` scores 100 when you call `template` and 66 when you only use
+  `_.get`. Same lockfile, different risk.
 - **Prioritization security teams recognize.** CVSS v3.1, FIRST EPSS and the
-  CISA KEV catalog are combined with directness and reachability into a 0–100
-  priority.
+  CISA KEV catalog are combined with directness and reachability evidence into a
+  0–100 priority.
 - **A gate, not a report.** `.rastor.yml` policies, fingerprint suppressions
   with an expiry date, and baseline mode that gates only on findings introduced
   by the change. Exit code 1 when the policy blocks the scan.
@@ -42,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.2.1
+- uses: rastor-sec/engine@v0.3.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -55,7 +58,7 @@ scan continues with an explicit warning.
 
 ## Status
 
-Current release: **v0.2.1** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -104,21 +107,25 @@ and TypeScript type-only imports (ignored, they are erased at runtime).
 Those usages are correlated with a curated dataset of advisories and the
 symbols they affect (`internal/vulnsymbols/data.json`):
 
-- affected symbol used -> `reachable: true`, `evidence.symbol` names it;
-- package imported but no affected symbol used -> `reachable: false` and the
-  priority is down-weighted;
-- unknown advisories keep the import-level reachability, so the engine never
-  claims "not reachable" without evidence.
+- affected symbol used -> `reachability: "symbol"`, `evidence.symbol` names it;
+- package imported but no affected symbol used -> `reachability: "not_used"`,
+  `reachable: false`, and the priority is down-weighted;
+- whole-module advisory on an imported package -> `reachability: "module"`;
+- unknown advisories keep `reachability: "import"` when the package is imported,
+  or `"unknown"` when no source analysis covered it, so the engine never claims
+  "not reachable" without evidence.
 
 The dataset is intentionally small and conservative; every entry names the
-advisory it comes from. Extending it is a data-only change.
+advisory it comes from. The report's `stats.reachability` map shows how many
+findings were covered at each level. Extending the dataset is a data-only
+change.
 
 Example (same lockfile, different code):
 
 | Project | CVE-2021-23337 (lodash `template`) | Priority |
 |---|---|---|
-| uses `_.template` | reachable, `symbol: template` | 100 |
-| uses only `_.get` | not reachable, `symbol_not_used: [template]` | 66 |
+| uses `_.template` | `reachability: symbol`, `symbol: template` | 100 |
+| uses only `_.get` | `reachability: not_used`, `symbol_not_used: [template]` | 66 |
 
 ## Symbol-level reachability for Go (stage 10)
 
@@ -129,6 +136,7 @@ called are marked:
 
 ```json
 {
+  "reachability": "symbol",
   "reachable": true,
   "evidence": {
     "symbol_reachable": true,
@@ -139,9 +147,10 @@ called are marked:
 ```
 
 Module-level hits (the module is imported but the vulnerable function is not
-called) are intentionally ignored. The scan stays green when the tool is
-missing: it degrades to an explicit warning, exactly like secrets scanning.
-`--no-govulncheck` disables the stage.
+called) are recorded as `reachability: "module"`, not as symbol evidence. The
+scan stays green when the tool is missing: it degrades to an explicit warning,
+exactly like secrets scanning. `--no-govulncheck` disables the stage; findings
+then keep their import-level evidence.
 
 Known limitation: govulncheck findings for the Go standard library are not part
 of the dependency inventory yet and are therefore not reported.
@@ -164,7 +173,8 @@ reason and an optional expiry; an expired suppression stops working.
 # .rastor.yml
 version: 1
 fail_on: [critical]            # always block these severities
-fail_on_reachable: [high]      # block these only when the code is reachable
+fail_on_reachable: [high]      # block these only with reachability evidence
+reachable_evidence: module     # symbol, module (default) or import
 ignore:
   - fingerprint: "210491f4..." # from the findings output
     reason: "Accepted risk, tracked in JIRA-123"

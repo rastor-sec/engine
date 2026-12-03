@@ -18,7 +18,7 @@ func FilterReport(report Report, keep map[string]bool) Report {
 	report.Stats.BySource = countSource(filtered)
 	reachable, kev, epssHigh := 0, 0, 0
 	for _, f := range filtered {
-		if f.Reachable != nil && *f.Reachable {
+		if isReachable(f) {
 			reachable++
 		}
 		if f.KEV {
@@ -29,6 +29,7 @@ func FilterReport(report Report, keep map[string]bool) Report {
 		}
 	}
 	report.Stats.Reachable = reachable
+	report.Stats.Reachability = countReachability(filtered)
 	report.Stats.KEVFindings = kev
 	report.Stats.EPSSHigh = epssHigh
 	symbolFindings := 0

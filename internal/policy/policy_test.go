@@ -20,6 +20,19 @@ func finding(fp string, sev model.Severity, reachable *bool) model.Finding {
 	}
 }
 
+func findingWithEvidence(fp string, sev model.Severity, evidence model.ReachabilityEvidence) model.Finding {
+	reachable := evidence.Positive()
+	return model.Finding{
+		Fingerprint:  fp,
+		Source:       model.SourceSCA,
+		Type:         model.TypeVulnerableDependency,
+		Title:        "test " + fp,
+		Severity:     sev,
+		Reachability: evidence,
+		Reachable:    &reachable,
+	}
+}
+
 func writePolicy(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".rastor.yml")
@@ -46,6 +59,9 @@ ignore:
 	if len(p.FailOn) != 2 || len(p.FailOnReachable) != 1 || len(p.Ignore) != 1 {
 		t.Fatalf("policy: %+v", p)
 	}
+	if p.ReachableEvidence != "module" {
+		t.Fatalf("default evidence: %q", p.ReachableEvidence)
+	}
 }
 
 func TestLoadRejectsInvalid(t *testing.T) {
@@ -54,6 +70,7 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		"missing reason":   "ignore:\n  - fingerprint: abc",
 		"bad expiry":       "ignore:\n  - fingerprint: abc\n    reason: x\n    expires_at: not-a-date",
 		"bad version":      "version: 2",
+		"bad evidence":     "reachable_evidence: sometimes",
 	}
 	for name, content := range cases {
 		if _, err := Load(writePolicy(t, content)); err == nil {
@@ -78,21 +95,32 @@ func TestEvaluateBlocksOnSeverity(t *testing.T) {
 }
 
 func TestEvaluateReachableRule(t *testing.T) {
-	reachable := true
-	notReachable := false
-	p := Policy{FailOnReachable: []string{"high"}}
-	now := time.Now()
-
-	result := Evaluate(p, []model.Finding{
-		finding("a", model.SeverityHigh, &reachable),
-		finding("b", model.SeverityHigh, &notReachable),
-		finding("c", model.SeverityHigh, nil),
-	}, now)
-	if result.Passed {
-		t.Fatal("reachable high finding must block")
+	findings := []model.Finding{
+		findingWithEvidence("symbol", model.SeverityHigh, model.ReachabilitySymbol),
+		findingWithEvidence("module", model.SeverityHigh, model.ReachabilityModule),
+		findingWithEvidence("import", model.SeverityHigh, model.ReachabilityImport),
+		findingWithEvidence("not-used", model.SeverityHigh, model.ReachabilityNotUsed),
+		findingWithEvidence("unknown", model.SeverityHigh, model.ReachabilityUnknown),
 	}
-	if len(result.Blocking) != 1 || result.Blocking[0].Fingerprint != "a" {
+	// The default is module: symbol and module evidence block, import does not.
+	result := Evaluate(Policy{FailOnReachable: []string{"high"}}, findings, time.Now())
+	if result.Passed {
+		t.Fatal("symbol/module high findings must block by default")
+	}
+	if len(result.Blocking) != 2 {
 		t.Fatalf("blocking: %+v", result.Blocking)
+	}
+
+	// import is opt-in.
+	result = Evaluate(Policy{FailOnReachable: []string{"high"}, ReachableEvidence: "import"}, findings, time.Now())
+	if len(result.Blocking) != 3 {
+		t.Fatalf("import threshold must also block imports: %+v", result.Blocking)
+	}
+
+	// symbol is the strict mode: module-level evidence is not enough.
+	result = Evaluate(Policy{FailOnReachable: []string{"high"}, ReachableEvidence: "symbol"}, findings, time.Now())
+	if len(result.Blocking) != 1 || result.Blocking[0].Fingerprint != "symbol" {
+		t.Fatalf("symbol threshold must only block symbol evidence: %+v", result.Blocking)
 	}
 }
 

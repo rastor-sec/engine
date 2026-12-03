@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"testing"
+
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func jsRepo(t *testing.T, source string) string {
@@ -26,6 +28,9 @@ func TestSymbolReachabilityMatchesUsedSymbol(t *testing.T) {
 	f := report.Findings[0]
 	if f.Reachable == nil || !*f.Reachable {
 		t.Fatalf("template is used, finding must be reachable: %+v", f.Reachable)
+	}
+	if f.Reachability != model.ReachabilitySymbol {
+		t.Fatalf("evidence: %q", f.Reachability)
 	}
 	if f.Evidence["symbol"] != "template" || f.Evidence["symbol_source"] != "curated" {
 		t.Fatalf("symbol evidence: %+v", f.Evidence)
@@ -51,6 +56,9 @@ func TestSymbolReachabilityAbsentWhenUnused(t *testing.T) {
 	f := report.Findings[0]
 	if f.Reachable == nil || *f.Reachable {
 		t.Fatalf("template is not used, finding must be not reachable: %+v", f.Reachable)
+	}
+	if f.Reachability != model.ReachabilityNotUsed {
+		t.Fatalf("evidence: %q", f.Reachability)
 	}
 	if f.Evidence["symbol_source"] != "curated" {
 		t.Fatalf("symbol evidence: %+v", f.Evidence)

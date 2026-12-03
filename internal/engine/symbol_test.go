@@ -52,6 +52,9 @@ func TestApplySymbolReachability(t *testing.T) {
 	if f.Reachable == nil || !*f.Reachable {
 		t.Fatal("finding must be marked reachable")
 	}
+	if f.Reachability != model.ReachabilitySymbol {
+		t.Fatalf("evidence: %q", f.Reachability)
+	}
 	if f.Evidence["symbol"] != "middleware.Foo" {
 		t.Errorf("symbol evidence: %+v", f.Evidence)
 	}
@@ -84,6 +87,50 @@ func TestApplySymbolReachabilitySkipsNonGo(t *testing.T) {
 	findings := []model.Finding{f}
 	if matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}, nil); matched != 0 {
 		t.Fatal("non-Go findings must not be annotated")
+	}
+}
+
+func TestApplySymbolReachabilityModuleLevelHit(t *testing.T) {
+	purl := "pkg:golang/github.com/go-chi/chi/v5@v5.5.0"
+	findings := []model.Finding{goFinding(purl)}
+	moduleHit := hit()
+	moduleHit.Function = ""
+	moduleHit.CallPath = nil
+
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{moduleHit}, map[string]bool{purl: true}); matched != 1 {
+		t.Fatalf("matched: %d", matched)
+	}
+	f := findings[0]
+	if f.Reachability != model.ReachabilityModule {
+		t.Fatalf("module-level hit evidence: %q", f.Reachability)
+	}
+	if f.Reachable == nil || !*f.Reachable {
+		t.Fatal("module-level hit is still positive reachability")
+	}
+	if f.Evidence["module_reachable"] != true {
+		t.Fatalf("module evidence: %+v", f.Evidence)
+	}
+	// high(80) * direct(1.10) * module(1.10) = 96.
+	if f.Priority != 96 {
+		t.Fatalf("priority: %d", f.Priority)
+	}
+}
+
+func TestPriorityByEvidence(t *testing.T) {
+	cases := []struct {
+		evidence model.ReachabilityEvidence
+		want     int
+	}{
+		{model.ReachabilityUnknown, 88},
+		{model.ReachabilitySymbol, 100},
+		{model.ReachabilityModule, 96},
+		{model.ReachabilityImport, 92},
+		{model.ReachabilityNotUsed, 66},
+	}
+	for _, tc := range cases {
+		if got := priority(model.SeverityHigh, true, tc.evidence); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.evidence, got, tc.want)
+		}
 	}
 }
 

@@ -57,6 +57,64 @@ const (
 	TypeExposedSecret        FindingType = "exposed_secret"
 )
 
+// ReachabilityEvidence describes how strongly a vulnerable dependency is
+// reachable from the project's code. It is stronger than a boolean: `symbol`
+// means the affected function is used, `module` means the package is imported
+// and the advisory affects the whole module, `import` means only the import was
+// observed, and the negative values record why no reachability was found.
+type ReachabilityEvidence string
+
+const (
+	// ReachabilityUnknown means no source analysis covered this finding.
+	ReachabilityUnknown ReachabilityEvidence = "unknown"
+	// ReachabilityNotImported means the package is inventoried but never
+	// imported by the inspected sources.
+	ReachabilityNotImported ReachabilityEvidence = "not_imported"
+	// ReachabilityNotUsed means the package is imported but the curated
+	// advisory's affected symbols are not used.
+	ReachabilityNotUsed ReachabilityEvidence = "not_used"
+	// ReachabilityImport means the package is imported, without symbol
+	// evidence for this advisory.
+	ReachabilityImport ReachabilityEvidence = "import"
+	// ReachabilityModule means the advisory affects the whole package and the
+	// package is imported (or govulncheck returned a module-level hit).
+	ReachabilityModule ReachabilityEvidence = "module"
+	// ReachabilitySymbol means the affected symbol is used (or govulncheck
+	// confirmed the call path).
+	ReachabilitySymbol ReachabilityEvidence = "symbol"
+)
+
+// Rank orders the evidence from weakest to strongest. Negative values rank
+// below unknown-positive levels and are never positive evidence.
+func (r ReachabilityEvidence) Rank() int {
+	switch r {
+	case ReachabilitySymbol:
+		return 4
+	case ReachabilityModule:
+		return 3
+	case ReachabilityImport:
+		return 2
+	case ReachabilityNotUsed, ReachabilityNotImported:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// Positive reports whether the evidence says the vulnerable code may run.
+func (r ReachabilityEvidence) Positive() bool {
+	return r == ReachabilityImport || r == ReachabilityModule || r == ReachabilitySymbol
+}
+
+// Satisfies reports whether the evidence meets a policy's minimum level
+// (symbol, module or import). Negative and unknown levels never satisfy it.
+func (r ReachabilityEvidence) Satisfies(min ReachabilityEvidence) bool {
+	if min == "" {
+		min = ReachabilityModule
+	}
+	return r.Positive() && r.Rank() >= min.Rank()
+}
+
 // Finding is a normalized security finding.
 //
 // Every finding carries its provenance (scanner and tool version), a stable
@@ -85,8 +143,11 @@ type Finding struct {
 	ToolVersion string `json:"tool_version,omitempty"`
 	// Package is set for SCA findings.
 	Package *PackageRef `json:"package,omitempty"`
+	// Reachability is the evidence level behind Reachable: symbol, module,
+	// import, not_used, not_imported or unknown.
+	Reachability ReachabilityEvidence `json:"reachability,omitempty"`
 	// Reachable reports whether the vulnerable code is imported by the
-	// project: true/false, nil when unknown.
+	// project: true/false, nil when unknown. Reachability carries the level.
 	Reachable *bool `json:"reachable,omitempty"`
 	// EPSS is the exploit prediction score (0-1) for the finding's CVE.
 	EPSS *float64 `json:"epss,omitempty"`

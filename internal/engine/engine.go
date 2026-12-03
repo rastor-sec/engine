@@ -61,8 +61,12 @@ type Stats struct {
 	Findings     int            `json:"findings"`
 	BySeverity   map[string]int `json:"by_severity"`
 	BySource     map[string]int `json:"by_source"`
-	// Reachable counts findings whose vulnerable package is imported by the code.
+	// Reachable counts findings with positive reachability evidence (symbol,
+	// module or import).
 	Reachable int `json:"reachable_findings"`
+	// Reachability counts findings by evidence level (symbol, module, import,
+	// not_used, not_imported, unknown).
+	Reachability map[string]int `json:"reachability"`
 	// KEVFindings counts findings listed in the CISA KEV catalog.
 	KEVFindings int `json:"kev_findings"`
 	// EPSSHigh counts findings with an EPSS score of at least 0.5.
@@ -257,11 +261,16 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			continue
 		}
 		r, ok := reachable[findings[i].Package.PURL]
-		if !ok {
+		if !ok || r == nil {
 			continue
 		}
+		level := model.ReachabilityNotImported
+		if *r {
+			level = model.ReachabilityImport
+		}
+		findings[i].Reachability = level
 		findings[i].Reachable = r
-		findings[i].Priority = priority(findings[i].Severity, directByPURL[findings[i].Package.PURL], r)
+		findings[i].Priority = priority(findings[i].Severity, directByPURL[findings[i].Package.PURL], level)
 	}
 
 	// Symbol-level reachability (best-effort): govulncheck proves that the
@@ -293,8 +302,10 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	}
 
 	kevCount, epssHigh, symbolFindings := 0, 0, 0
+	reachableCount = 0
+	reachability := countReachability(findings)
 	for i := range findings {
-		if findings[i].Reachable != nil && *findings[i].Reachable && findings[i].Package != nil {
+		if isReachable(findings[i]) {
 			reachableCount++
 		}
 		if findings[i].KEV {
@@ -320,6 +331,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			BySeverity:     countSeverity(findings),
 			BySource:       countSource(findings),
 			Reachable:      reachableCount,
+			Reachability:   reachability,
 			KEVFindings:    kevCount,
 			EPSSHigh:       epssHigh,
 			SymbolFindings: symbolFindings,
@@ -403,7 +415,8 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 		Title:        fmt.Sprintf("%s in %s %s", v.ID, dep.Name, dep.Version),
 		Description:  truncate(firstNonEmpty(v.Summary, v.Details), 600),
 		Severity:     v.Severity,
-		Priority:     priority(v.Severity, dep.Direct, nil),
+		Priority:     priority(v.Severity, dep.Direct, model.ReachabilityUnknown),
+		Reachability: model.ReachabilityUnknown,
 		ExternalRefs: externalRefs(v),
 		CVSSScore:    v.CVSSScore,
 		CVSSVector:   v.CVSSVector,
@@ -419,9 +432,11 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 	}
 }
 
-// priority scores findings 0-100. Reachability refines the base heuristic:
-// imported code is escalated, unused packages are down-weighted.
-func priority(sev model.Severity, direct bool, reachable *bool) int {
+// priority scores findings 0-100. Reachability evidence refines the base
+// heuristic: symbol-level evidence escalates, module-level evidence escalates
+// less, import-level evidence only slightly, and negative evidence is
+// down-weighted.
+func priority(sev model.Severity, direct bool, reach model.ReachabilityEvidence) int {
 	base := map[model.Severity]int{
 		model.SeverityCritical: 100,
 		model.SeverityHigh:     80,
@@ -432,12 +447,15 @@ func priority(sev model.Severity, direct bool, reachable *bool) int {
 	if direct {
 		base = base * 110 / 100
 	}
-	if reachable != nil {
-		if *reachable {
-			base = base * 115 / 100
-		} else {
-			base = base * 75 / 100
-		}
+	switch reach {
+	case model.ReachabilitySymbol:
+		base = base * 115 / 100
+	case model.ReachabilityModule:
+		base = base * 110 / 100
+	case model.ReachabilityImport:
+		base = base * 105 / 100
+	case model.ReachabilityNotUsed, model.ReachabilityNotImported:
+		base = base * 75 / 100
 	}
 	if base > 100 {
 		base = 100
@@ -502,6 +520,39 @@ func countSource(findings []model.Finding) map[string]int {
 		counts[string(f.Source)]++
 	}
 	return counts
+}
+
+// countReachability counts findings by evidence level, defaulting to unknown
+// for findings that predate the field or carry no package.
+func countReachability(findings []model.Finding) map[string]int {
+	counts := make(map[string]int, 6)
+	for _, f := range findings {
+		if f.Package == nil {
+			continue
+		}
+		level := f.Reachability
+		if level == "" {
+			switch {
+			case f.Reachable == nil:
+				level = model.ReachabilityUnknown
+			case *f.Reachable:
+				level = model.ReachabilityImport
+			default:
+				level = model.ReachabilityNotImported
+			}
+		}
+		counts[string(level)]++
+	}
+	return counts
+}
+
+// isReachable reports whether a finding has positive reachability evidence,
+// falling back to the legacy boolean for findings without the evidence field.
+func isReachable(f model.Finding) bool {
+	if f.Reachability != "" {
+		return f.Reachability.Positive()
+	}
+	return f.Reachable != nil && *f.Reachable
 }
 
 func firstNonEmpty(values ...string) string {

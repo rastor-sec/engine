@@ -11,11 +11,8 @@ import (
 )
 
 // applySymbolReachability marks Go SCA findings confirmed by govulncheck and
-// records the vulnerable symbol plus the call path as evidence.
-//
-// A hit only applies when the vulnerable module matches the finding's package,
-// one of the finding's identifiers (OSV id, CVE or GHSA alias) matches, and the
-// hit carries a symbol (module-level hits only prove the module is imported).
+// records the vulnerable symbol plus the call path as evidence. Symbol hits
+// become ReachabilitySymbol; module-level hits become ReachabilityModule.
 func applySymbolReachability(findings []model.Finding, hits []govulncheck.Finding, directByPURL map[string]bool) int {
 	matched := 0
 	for i := range findings {
@@ -23,17 +20,21 @@ func applySymbolReachability(findings []model.Finding, hits []govulncheck.Findin
 		if f.Package == nil || f.Package.Ecosystem != model.EcosystemGo {
 			continue
 		}
-		hit, ok := matchSymbolHit(*f, hits)
+		hit, level, ok := matchSymbolHit(*f, hits)
 		if !ok {
 			continue
 		}
+		f.Reachability = level
 		reachable := true
 		f.Reachable = &reachable
-		f.Priority = priority(f.Severity, directByPURL[f.Package.PURL], &reachable)
+		f.Priority = priority(f.Severity, directByPURL[f.Package.PURL], level)
 		if f.Evidence == nil {
 			f.Evidence = map[string]any{}
 		}
-		f.Evidence["symbol_reachable"] = true
+		f.Evidence["symbol_reachable"] = level == model.ReachabilitySymbol
+		if level == model.ReachabilityModule {
+			f.Evidence["module_reachable"] = true
+		}
 		if hit.Function != "" {
 			f.Evidence["symbol"] = hit.Function
 		}
@@ -45,19 +46,31 @@ func applySymbolReachability(findings []model.Finding, hits []govulncheck.Findin
 	return matched
 }
 
-// matchSymbolHit returns the symbol-level govulncheck hit that proves a finding
-// reachable. Module-level hits are ignored.
-func matchSymbolHit(f model.Finding, hits []govulncheck.Finding) (govulncheck.Finding, bool) {
+// matchSymbolHit returns the strongest govulncheck hit for a finding. A hit
+// with a function is symbol evidence; a module-level hit is weaker evidence that
+// the vulnerable module is present in the build.
+func matchSymbolHit(f model.Finding, hits []govulncheck.Finding) (govulncheck.Finding, model.ReachabilityEvidence, bool) {
+	var best govulncheck.Finding
+	bestLevel := model.ReachabilityUnknown
 	for _, hit := range hits {
-		if hit.Module != f.Package.Name || hit.Function == "" {
+		if hit.Module != f.Package.Name {
 			continue
 		}
 		if !referencesMatch(hit, f.ExternalRefs) {
 			continue
 		}
-		return hit, true
+		level := model.ReachabilityModule
+		if hit.Function != "" {
+			level = model.ReachabilitySymbol
+		}
+		if level.Rank() > bestLevel.Rank() {
+			best, bestLevel = hit, level
+		}
 	}
-	return govulncheck.Finding{}, false
+	if bestLevel == model.ReachabilityUnknown {
+		return govulncheck.Finding{}, model.ReachabilityUnknown, false
+	}
+	return best, bestLevel, true
 }
 
 // referencesMatch reports whether a hit shares an identifier with the finding.

@@ -11,7 +11,8 @@ func TestFilterReportKeepsOnlySelected(t *testing.T) {
 	epss := 0.8
 	report := Report{
 		Findings: []model.Finding{
-			{Fingerprint: "a", Severity: model.SeverityCritical, Reachable: &reachable, KEV: true, EPSS: &epss},
+			{Fingerprint: "a", Severity: model.SeverityCritical, Reachability: model.ReachabilitySymbol, Reachable: &reachable, KEV: true, EPSS: &epss,
+				Package: &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash", Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"}},
 			{Fingerprint: "b", Severity: model.SeverityHigh},
 		},
 		Stats: Stats{Findings: 2, BySeverity: map[string]int{"critical": 1, "high": 1},
@@ -26,6 +27,9 @@ func TestFilterReportKeepsOnlySelected(t *testing.T) {
 	}
 	if filtered.Stats.Reachable != 1 || filtered.Stats.KEVFindings != 1 || filtered.Stats.EPSSHigh != 1 {
 		t.Fatalf("threat stats: %+v", filtered.Stats)
+	}
+	if filtered.Stats.Reachability["symbol"] != 1 {
+		t.Fatalf("reachability stats: %+v", filtered.Stats.Reachability)
 	}
 	if filtered.Diff != nil {
 		t.Fatal("a filtered report must not keep a diff")

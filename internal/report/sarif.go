@@ -138,6 +138,9 @@ func sarifProperties(f model.Finding) map[string]any {
 	if f.Reachable != nil {
 		props["reachable"] = *f.Reachable
 	}
+	if f.Reachability != "" {
+		props["reachability"] = string(f.Reachability)
+	}
 	if f.FixVersion != "" {
 		props["fix_version"] = f.FixVersion
 	}
