@@ -71,3 +71,19 @@ jobs:
 
       - name: Smoke test the image
         run: docker run --rm rastor:ci version
+
+  action:
+    name: Action smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Exercises the composite Action end-to-end, including the pinned
+      # Gitleaks/govulncheck installation and the scan itself.
+      - uses: ./
+        with:
+          path: .
+          version: v0.4.0
+          install-tools: 'true'
+          upload-sarif: 'false'
+          exclude: 'examples,internal/manifests/testdata'
