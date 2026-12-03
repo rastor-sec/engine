@@ -55,7 +55,7 @@ jobs:
         run: |
           total=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           echo "Total coverage: ${total}%"
-          awk -v c="$total" 'BEGIN { if (c + 0 < 70) { print "Coverage gate failed (minimum 70%)"; exit 1 } }'
+          awk -v c="$total" 'BEGIN { if (c + 0 < 75) { print "Coverage gate failed (minimum 75%)"; exit 1 } }'
 
       - name: Build
         run: make build VERSION=ci

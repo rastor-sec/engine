@@ -74,6 +74,31 @@ func TestAvailable(t *testing.T) {
 	if New("definitely-not-a-real-binary", 0).Available() {
 		t.Fatal("missing binary must not be available")
 	}
+	// An existing file is reported as available even if it is not executable;
+	// the runner then fails loudly instead of silently skipping.
+	path := filepath.Join(t.TempDir(), "fake-gitleaks")
+	if err := os.WriteFile(path, []byte(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !New(path, 0).Available() {
+		t.Fatal("existing binary path must be available")
+	}
+}
+
+func TestRunFailsWithoutBinary(t *testing.T) {
+	_, err := New("definitely-not-a-real-binary", 0).Run(context.Background(), t.TempDir(), nil)
+	if err == nil {
+		t.Fatal("Run must fail when the binary is missing")
+	}
+	if !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestVersionStartsEmpty(t *testing.T) {
+	if version := New("gitleaks", 0).Version(); version != "" {
+		t.Fatalf("version must be resolved lazily, got %q", version)
+	}
 }
 
 func TestAllowlistConfig(t *testing.T) {

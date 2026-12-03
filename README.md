@@ -59,10 +59,22 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 12 | JS/TS symbol-level reachability (curated dataset) | done |
 | 13 | Project infrastructure: license, CI, releases, Docker | done |
 | 14 | GitHub Action and CI integration | done |
-| 15 | Quality: CLI tests, fuzz targets, lockfile corpus | planned |
+| 15 | Quality: CLI tests, fuzz targets, lockfile corpus | done |
 
 CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
 [docs/CI.md](docs/CI.md).
+
+## Testing and quality
+
+- `make test` runs 19 packages; `make race` runs them with the race detector.
+- Coverage is gated at 75% in CI (measured 78.9% including the PostgreSQL
+  integration tests); the core packages are between 67% and 94%.
+- `cmd/appsec-engine` has end-to-end CLI tests: JSON/CycloneDX output, invalid
+  input, policy gate pass/fail, baseline mode and comma-separated excludes.
+- Fuzz targets cover CVSS vectors, every lockfile parser and the JS/TS
+  tokenizer; their seed corpus runs with the normal test suite.
+- `internal/manifests/testdata` holds a realistic lockfile corpus (npm v3,
+  pnpm v9, yarn v1, Go and PyPI) used by a golden test.
 
 ## JS/TS symbol-level reachability (stages 11-12)
 

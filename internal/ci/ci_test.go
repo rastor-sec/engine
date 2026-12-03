@@ -64,7 +64,7 @@ func TestGoReleaserConfig(t *testing.T) {
 	var config struct {
 		Version int `yaml:"version"`
 		Builds  []struct {
-			Main string `yaml:"main"`
+			Main string   `yaml:"main"`
 			Goos []string `yaml:"goos"`
 		} `yaml:"builds"`
 	}

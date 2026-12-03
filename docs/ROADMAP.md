@@ -126,3 +126,28 @@ of the dependency inventory yet and are therefore not reported.
   66 when the package is imported for other helpers.
 - Limitation: coverage is bounded by the curated dataset; unlisted advisories
   keep import-level reachability.
+
+## Stage 13 — Project infrastructure (done)
+
+- MIT license, security policy and contributing guide.
+- CI: gofmt, vet, race detector, coverage gate (75%) against a PostgreSQL
+  service, Docker build and smoke test.
+- GoReleaser configuration and tag-triggered release workflow with checksums.
+- Multi-stage Dockerfile on distroless with the version injected via ldflags.
+
+## Stage 14 — GitHub Action and CI integration (done)
+
+- Composite action: install a release, scan, upload SARIF; policy and baseline
+  inputs.
+- Repository `.appsec.yml` and a manual self-scan workflow (dogfooded).
+- `docs/CI.md` covers baselines, exit codes, suppressions and optional tools.
+
+## Stage 15 — Quality (done)
+
+- End-to-end CLI tests for every output format, the policy gate and baseline
+  mode.
+- Fuzz targets for the CVSS parser, the lockfile parsers and the JS/TS
+  tokenizer.
+- Realistic lockfile corpus with a golden test.
+- Coverage gate raised to 75% (measured 78.9% with PostgreSQL integration
+  tests).

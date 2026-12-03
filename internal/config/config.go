@@ -127,7 +127,12 @@ func LoadFrom(getenv func(string) string) Config {
 	if v := getenv("ENGINE_API_ADDR"); v != "" {
 		cfg.APIAddr = v
 	}
-	cfg.APIToken = getenv("ENGINE_API_TOKEN")
+	if v := getenv("ENGINE_API_TOKEN"); v != "" {
+		cfg.APIToken = v
+	}
+	if v := getenv("THREAT_INTEL_ENABLED"); v != "" {
+		cfg.ThreatIntelEnabled = v != "false"
+	}
 	if v := getenv("EPSS_API_BASE_URL"); v != "" {
 		cfg.EPSSAPIBaseURL = strings.TrimRight(v, "/")
 	}
