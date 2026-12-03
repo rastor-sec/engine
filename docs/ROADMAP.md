@@ -9,13 +9,16 @@ independently.
 - Domain model (`model`), configuration (`config`).
 - CLI skeleton with `version` and `scan` commands.
 
-## Stage 1 — Inventory (in progress)
+## Stage 1 — Inventory (done)
 
 - Manifest discovery for npm (`package-lock.json`, `pnpm-lock.yaml`,
-  `yarn.lock`), Go (`go.mod`, `go.sum`) and PyPI (`requirements*.txt`).
-- Dependency extraction with direct/transitive classification.
-- PURL generation and CycloneDX 1.5 SBOM writer.
-- JSON inventory report.
+  `yarn.lock`), Go (`go.mod`, `go.sum`) and PyPI (`requirements*.txt`), with
+  tool-cache exclusions and user-provided exclude prefixes.
+- Dependency extraction with direct/transitive classification (authoritative
+  `package.json` declarations when present).
+- PURL generation and deterministic CycloneDX 1.5 SBOM writer.
+- JSON inventory report and CLI `scan` command (`--format`, `--out`,
+  `--exclude`, `--quiet`).
 
 ## Stage 2 — Vulnerability matching
 

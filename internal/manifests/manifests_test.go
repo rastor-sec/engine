@@ -1,0 +1,392 @@
+package manifests
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/appsecuy/engine/internal/model"
+)
+
+func depNames(deps []model.Dependency) map[string]model.Dependency {
+	out := make(map[string]model.Dependency, len(deps))
+	for _, d := range deps {
+		out[d.Name] = d
+	}
+	return out
+}
+
+func TestParsePackageLockV2V3(t *testing.T) {
+	data := []byte(`{
+		"lockfileVersion": 3,
+		"packages": {
+			"": {"name": "app", "version": "1.0.0"},
+			"node_modules/lodash": {"version": "4.17.20"},
+			"node_modules/foo": {"version": "2.0.0"},
+			"node_modules/foo/node_modules/bar": {"version": "1.0.0"},
+			"node_modules/@scope/pkg": {"version": "1.2.3"}
+		}
+	}`)
+	deps, err := parsePackageLock(data)
+	if err != nil {
+		t.Fatalf("parsePackageLock: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 4 {
+		t.Fatalf("expected 4 dependencies, got %d: %+v", len(deps), deps)
+	}
+	if !byName["lodash"].Direct || byName["lodash"].Version != "4.17.20" {
+		t.Errorf("lodash should be direct 4.17.20: %+v", byName["lodash"])
+	}
+	if byName["bar"].Direct {
+		t.Errorf("nested bar must be transitive")
+	}
+	if byName["@scope/pkg"].PURL != "pkg:npm/%40scope/pkg@1.2.3" {
+		t.Errorf("scoped purl = %q", byName["@scope/pkg"].PURL)
+	}
+}
+
+func TestParsePackageLockV1(t *testing.T) {
+	data := []byte(`{
+		"lockfileVersion": 1,
+		"dependencies": {
+			"express": {"version": "4.17.1", "dependencies": {
+				"body-parser": {"version": "1.19.0"}
+			}}
+		}
+	}`)
+	deps, err := parsePackageLock(data)
+	if err != nil {
+		t.Fatalf("parsePackageLock v1: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 2 {
+		t.Fatalf("expected 2 dependencies, got %d", len(deps))
+	}
+	if !byName["express"].Direct || byName["body-parser"].Direct {
+		t.Errorf("direct classification wrong: %+v", deps)
+	}
+}
+
+func TestParseYarnLock(t *testing.T) {
+	data := []byte(`# yarn lockfile v1
+
+"@babel/code-frame@^7.0.0":
+  version "7.24.7"
+  resolved "https://registry.yarnpkg.com/@babel/code-frame/-/code-frame-7.24.7.tgz"
+
+lodash@^4.17.20, lodash@^4.17.21:
+  version "4.17.21"
+`)
+	deps, err := parseYarnLock(data)
+	if err != nil {
+		t.Fatalf("parseYarnLock: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 2 {
+		t.Fatalf("expected 2 dependencies, got %d: %+v", len(deps), deps)
+	}
+	if byName["@babel/code-frame"].Version != "7.24.7" {
+		t.Errorf("babel version: %+v", byName["@babel/code-frame"])
+	}
+	// Two specifiers resolving to the same version must not duplicate.
+	if byName["lodash"].Version != "4.17.21" {
+		t.Errorf("lodash version: %+v", byName["lodash"])
+	}
+}
+
+func TestParsePNPMLock(t *testing.T) {
+	data := []byte(`lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      express:
+        specifier: ^4.19.0
+        version: 4.19.2
+
+packages:
+
+  /express@4.19.2:
+    resolution: {integrity: sha512-x}
+
+  /@scope/pkg@1.2.3(react@18.2.0):
+    resolution: {integrity: sha512-y}
+
+snapshots:
+  /lodash@4.17.20:
+    resolution: {integrity: sha512-z}
+`)
+	deps, err := parsePNPMLock(data)
+	if err != nil {
+		t.Fatalf("parsePNPMLock: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 3 {
+		t.Fatalf("expected 3 dependencies, got %d: %+v", len(deps), deps)
+	}
+	if byName["express"].Version != "4.19.2" {
+		t.Errorf("express: %+v", byName["express"])
+	}
+	if byName["@scope/pkg"].Version != "1.2.3" {
+		t.Errorf("scoped peer suffix: %+v", byName["@scope/pkg"])
+	}
+	if byName["lodash"].Version != "4.17.20" {
+		t.Errorf("snapshots section: %+v", byName["lodash"])
+	}
+}
+
+func TestParseGoMod(t *testing.T) {
+	data := []byte(`module example.com/app
+
+go 1.22
+
+require (
+	github.com/gin-gonic/gin v1.9.1
+	golang.org/x/crypto v0.14.0 // indirect
+)
+
+require github.com/other/dep v1.0.0
+`)
+	deps, err := parseGoMod(data)
+	if err != nil {
+		t.Fatalf("parseGoMod: %v", err)
+	}
+	if len(deps) != 3 {
+		t.Fatalf("expected 3 requirements, got %d: %+v", len(deps), deps)
+	}
+	for _, d := range deps {
+		if !d.Direct || d.Ecosystem != model.EcosystemGo {
+			t.Errorf("go.mod deps must be direct Go modules: %+v", d)
+		}
+	}
+}
+
+func TestParseGoSum(t *testing.T) {
+	data := []byte(`github.com/gin-gonic/gin v1.9.1 h1:abc=
+github.com/gin-gonic/gin v1.9.1/go.mod h1:def=
+golang.org/x/net v0.17.0 h1:ghi=
+github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c h1:jkl=
+`)
+	deps, err := parseGoSum(data)
+	if err != nil {
+		t.Fatalf("parseGoSum: %v", err)
+	}
+	// The /go.mod checksum line must not create a duplicate entry.
+	if len(deps) != 3 {
+		t.Fatalf("expected 3 modules, got %d: %+v", len(deps), deps)
+	}
+	for _, d := range deps {
+		if d.Direct {
+			t.Errorf("go.sum entries are classified as transitive: %+v", d)
+		}
+	}
+	// Pseudo-versions must be preserved in full, not truncated at the dash.
+	var pseudo string
+	for _, d := range deps {
+		if d.Name == "github.com/Azure/go-ansiterm" {
+			pseudo = d.Version
+		}
+	}
+	if pseudo != "v0.0.0-20250102033503-faa5f7b0171c" {
+		t.Fatalf("pseudo-version truncated: %q", pseudo)
+	}
+}
+
+func TestParseRequirements(t *testing.T) {
+	data := []byte(`# app requirements
+flask==2.2.5
+requests[security] == 2.31.0
+django>=4.2
+numpy===1.26.0  # pinned exactly
+`)
+	deps, err := parseRequirements(data)
+	if err != nil {
+		t.Fatalf("parseRequirements: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 3 {
+		t.Fatalf("expected 3 pinned dependencies, got %d: %+v", len(deps), deps)
+	}
+	if byName["flask"].Version != "2.2.5" || byName["flask"].Ecosystem != model.EcosystemPyPI {
+		t.Errorf("flask: %+v", byName["flask"])
+	}
+	if byName["numpy"].Version != "1.26.0" {
+		t.Errorf("numpy: %+v", byName["numpy"])
+	}
+}
+
+func TestPURL(t *testing.T) {
+	cases := []struct {
+		eco     model.Ecosystem
+		name    string
+		version string
+		want    string
+	}{
+		{model.EcosystemNPM, "lodash", "4.17.20", "pkg:npm/lodash@4.17.20"},
+		{model.EcosystemNPM, "@scope/pkg", "1.2.3", "pkg:npm/%40scope/pkg@1.2.3"},
+		{model.EcosystemGo, "github.com/gin-gonic/gin", "v1.9.1", "pkg:golang/github.com/gin-gonic/gin@v1.9.1"},
+		{model.EcosystemPyPI, "Flask", "2.2.5", "pkg:pypi/flask@2.2.5"},
+	}
+	for _, c := range cases {
+		if got := PURL(c.eco, c.name, c.version); got != c.want {
+			t.Errorf("PURL(%s, %s, %s) = %q, want %q", c.eco, c.name, c.version, got, c.want)
+		}
+	}
+}
+
+func TestAnalyzeEndToEnd(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	write("package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"},
+		"node_modules/transitive": {"version": "1.0.0"}
+	}}`)
+	write("requirements.txt", "flask==2.2.5\n")
+	// A nested manifest inside node_modules must be ignored.
+	write("node_modules/evil/package-lock.json", `{"lockfileVersion": 3, "packages": {}}`)
+
+	inventory, warnings, err := Analyze(root, nil, 20<<20)
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("unexpected warnings: %+v", warnings)
+	}
+	byName := depNames(inventory.Dependencies)
+	if len(inventory.Dependencies) != 3 {
+		t.Fatalf("expected 3 dependencies, got %d: %+v", len(inventory.Dependencies), inventory.Dependencies)
+	}
+	if !byName["lodash"].Direct {
+		t.Errorf("lodash direct flag should come from package.json")
+	}
+	if byName["transitive"].Direct {
+		t.Errorf("undeclared lockfile package must be transitive")
+	}
+	if len(inventory.Manifests) != 3 {
+		t.Errorf("root manifests should be discovered (package.json included), got %v", inventory.Manifests)
+	}
+	for _, m := range inventory.Manifests {
+		if filepath.ToSlash(m) != "package.json" && filepath.ToSlash(m) != "package-lock.json" && filepath.ToSlash(m) != "requirements.txt" {
+			t.Errorf("unexpected manifest discovered: %s", m)
+		}
+	}
+	counts := inventory.EcosystemCount()
+	if counts[model.EcosystemNPM] != 2 || counts[model.EcosystemPyPI] != 1 {
+		t.Errorf("ecosystem counts: %+v", counts)
+	}
+}
+
+func TestParseGoModSkipsComments(t *testing.T) {
+	data := []byte(`module example.com/app
+
+// v1.4.2 upgrade note
+require (
+	// indirect? comment v1.4.2
+	github.com/gin-gonic/gin v1.9.1
+)
+
+/* block comment v2.0.0 */
+`)
+	deps, err := parseGoMod(data)
+	if err != nil {
+		t.Fatalf("parseGoMod: %v", err)
+	}
+	if len(deps) != 1 || deps[0].Name != "github.com/gin-gonic/gin" {
+		t.Fatalf("comments must not be parsed as modules: %+v", deps)
+	}
+}
+
+func TestDiscoverExcludes(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package-lock.json", `{"lockfileVersion": 3, "packages": {}}`)
+	write("testdata/package-lock.json", `{"lockfileVersion": 3, "packages": {}}`)
+	write("testdata/subdir/go.mod", "module example.com/fixture\n")
+
+	sources, err := Discover(root, []string{"testdata"})
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if len(sources) != 1 || sources[0].Path != "package-lock.json" {
+		t.Fatalf("excluded prefix must be skipped: %+v", sources)
+	}
+
+	// Excluding a single file prefix also works.
+	all, err := Discover(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("expected 3 manifests without excludes, got %+v", all)
+	}
+}
+
+func TestDiscoverSkipsToolCaches(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/app\n")
+	write(".gomodcache/vendor/mod/go.mod", "module example.com/not-project\n")
+	write("node_modules/pkg/package-lock.json", `{"lockfileVersion": 3, "packages": {}}`)
+
+	sources, err := Discover(root, nil)
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if len(sources) != 1 || sources[0].Path != "go.mod" {
+		t.Fatalf("tool caches must be skipped: %+v", sources)
+	}
+}
+
+func TestAnalyzeReportsMalformedManifest(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "package-lock.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("requirements.txt", "flask==2.2.5\n")
+
+	inventory, warnings, err := Analyze(root, nil, 20<<20)
+	if err != nil {
+		t.Fatalf("Analyze must not fail on malformed manifests: %v", err)
+	}
+	if len(warnings) != 1 || warnings[0].Path != "package-lock.json" {
+		t.Fatalf("expected one warning for package-lock.json: %+v", warnings)
+	}
+	if len(inventory.Dependencies) != 1 {
+		t.Fatalf("valid manifests must still be processed: %+v", inventory.Dependencies)
+	}
+}
+
