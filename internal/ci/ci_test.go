@@ -58,6 +58,9 @@ func TestReleaseWorkflow(t *testing.T) {
 	if _, ok := workflow.Jobs["goreleaser"]; !ok {
 		t.Error("release workflow is missing the goreleaser job")
 	}
+	if _, ok := workflow.Jobs["docker"]; !ok {
+		t.Error("release workflow is missing the docker image job")
+	}
 }
 
 func TestGoReleaserConfig(t *testing.T) {

@@ -1,25 +1,25 @@
-# Binaries
+# Binaries and build artifacts
 bin/
 dist/
 *.exe
-
-# Go
-*.test
-*.out
 coverage.out
+*.out
+
+# Go caches and test binaries
 .gocache/
 .gomodcache/
 .gopath/
+*.test
+
+# Engine work directories (scan caches)
+.engine-work/
+.rastro-work/
+**/.engine-work/
+**/.rastro-work/
 
 # Local configuration
 .env
 *.local
-.rastro-work/
-
-# Build and release artifacts
-bin/
-dist/
-coverage.out
 
 # Scan artifacts produced during manual verification
 real-scan.json
@@ -32,10 +32,3 @@ policy-ignore.yml
 # OS
 .DS_Store
 Thumbs.db
-
-
-# Test/scan work directories
-.engine-work/
-.rastro-work/
-**/.engine-work/
-**/.rastro-work/

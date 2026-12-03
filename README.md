@@ -39,8 +39,10 @@ rastro scan --path . --policy .rastro.yml --baseline main-report.json
 
 ## Status
 
-Development is organized in stages; each stage is a self-contained, tested
-increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
+Current release: **v0.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+organized in stages; each stage is a self-contained, tested increment. See
+[docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
+[docs/RELEASE.md](docs/RELEASE.md) for the release process.
 
 | Stage | Scope | Status |
 |---|---|---|
