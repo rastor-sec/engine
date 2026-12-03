@@ -93,6 +93,68 @@ func TestDockerfileTargetsStaticBinary(t *testing.T) {
 	}
 }
 
+func TestActionManifest(t *testing.T) {
+	var action struct {
+		Name   string         `yaml:"name"`
+		Inputs map[string]any `yaml:"inputs"`
+		Runs   struct {
+			Using string           `yaml:"using"`
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	readYAML(t, filepath.Join(repoRoot(t), "action.yml"), &action)
+	if action.Runs.Using != "composite" {
+		t.Fatalf("action must be composite, got %q", action.Runs.Using)
+	}
+	if len(action.Runs.Steps) < 3 {
+		t.Fatalf("composite action needs install, scan and upload steps: %d", len(action.Runs.Steps))
+	}
+	for _, input := range []string{"path", "policy", "baseline", "sarif-file", "upload-sarif"} {
+		if _, ok := action.Inputs[input]; !ok {
+			t.Errorf("action is missing the %q input", input)
+		}
+	}
+	if len(action.Runs.Steps) > 0 {
+		last := action.Runs.Steps[len(action.Runs.Steps)-1]
+		if _, ok := last["uses"]; !ok {
+			t.Error("last step must upload SARIF with a uses action")
+		}
+	}
+}
+
+func TestSelfScanWorkflow(t *testing.T) {
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join(repoRoot(t), ".github", "workflows", "appsec-self-scan.yml"), &workflow)
+	job, ok := workflow.Jobs["scan"]
+	if !ok {
+		t.Fatal("self-scan workflow is missing the scan job")
+	}
+	found := false
+	for _, step := range job.Steps {
+		if step["uses"] == "./" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("self-scan workflow must use the local action")
+	}
+}
+
+func TestPolicyFile(t *testing.T) {
+	var policy struct {
+		Version int      `yaml:"version"`
+		FailOn  []string `yaml:"fail_on"`
+	}
+	readYAML(t, filepath.Join(repoRoot(t), ".appsec.yml"), &policy)
+	if policy.Version != 1 || len(policy.FailOn) == 0 {
+		t.Fatalf("policy: %+v", policy)
+	}
+}
+
 func contains(haystack, needle string) bool {
 	return len(needle) == 0 || (len(haystack) >= len(needle) && indexOf(haystack, needle) >= 0)
 }

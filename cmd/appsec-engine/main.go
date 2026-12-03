@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -94,9 +95,12 @@ func runScan(ctx context.Context, args []string) error {
 	baseline := fs.String("baseline", "", "previous JSON report; gate only on findings new since it")
 	policyPath := fs.String("policy", "", "policy file (.appsec.yml); exits 1 when the gate fails")
 	var excludes []string
-	fs.Func("exclude", "relative path prefix to exclude (repeatable)", func(v string) error {
-		if v != "" {
-			excludes = append(excludes, v)
+	fs.Func("exclude", "relative path prefix to exclude (repeatable or comma-separated)", func(v string) error {
+		for _, prefix := range strings.Split(v, ",") {
+			prefix = strings.TrimSpace(prefix)
+			if prefix != "" {
+				excludes = append(excludes, prefix)
+			}
 		}
 		return nil
 	})

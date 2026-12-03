@@ -1,0 +1,8 @@
+# Policy used by the engine's own CI self-scan.
+#
+# The engine must not ship critical findings. High findings block only when the
+# vulnerable code is reachable from the project (the engine's own package graph).
+version: 1
+fail_on: [critical]
+fail_on_reachable: [high]
+ignore: []

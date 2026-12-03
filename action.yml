@@ -1,0 +1,116 @@
+name: 'appsec-engine scan'
+description: 'Supply-chain scan with appsec-engine: dependencies, secrets, reachability, policy gate and SARIF upload'
+author: 'AppSecUY'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  path:
+    description: 'Repository path to scan'
+    required: false
+    default: '.'
+  policy:
+    description: 'Policy file (.appsec.yml). When set, the step fails if the gate fails'
+    required: false
+    default: ''
+  baseline:
+    description: 'Previous JSON report; only findings new since it can fail the gate'
+    required: false
+    default: ''
+  sarif-file:
+    description: 'Where to write the SARIF report'
+    required: false
+    default: 'appsec-results.sarif'
+  upload-sarif:
+    description: 'Upload the SARIF report to GitHub code scanning'
+    required: false
+    default: 'true'
+  version:
+    description: 'appsec-engine release to install (tag, for example v0.1.0) or "latest"'
+    required: false
+    default: 'latest'
+  exclude:
+    description: 'Comma-separated relative path prefixes to exclude'
+    required: false
+    default: ''
+
+outputs:
+  sarif-file:
+    description: 'Path to the generated SARIF report'
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install appsec-engine
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        os=$(uname -s | tr '[:upper:]' '[:lower:]')
+        case "$os" in
+          linux) os=linux ;;
+          darwin) os=darwin ;;
+          msys*|mingw*|cygwin*) os=windows ;;
+          *) echo "Unsupported OS: $os" >&2; exit 1 ;;
+        esac
+        arch=$(uname -m)
+        case "$arch" in
+          x86_64|amd64) arch=amd64 ;;
+          arm64|aarch64) arch=arm64 ;;
+          *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
+        esac
+
+        version="$INPUT_VERSION"
+        if [ "$version" = "latest" ]; then
+          version=$(curl -sSfL https://api.github.com/repos/appsecuy/engine/releases/latest \
+            | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+        fi
+        if [ -z "$version" ]; then
+          echo "Could not resolve an appsec-engine release" >&2
+          exit 1
+        fi
+        tag="$version"
+        clean="${version#v}"
+
+        install_dir="$RUNNER_TEMP/appsec-engine"
+        mkdir -p "$install_dir"
+        url="https://github.com/appsecuy/engine/releases/download/${tag}/appsec-engine_${clean}_${os}_${arch}.tar.gz"
+        echo "Installing $url"
+        curl -sSfL "$url" | tar -xz -C "$install_dir"
+        echo "$install_dir" >> "$GITHUB_PATH"
+
+    - name: Scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_SARIF: ${{ inputs.sarif-file }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+      run: |
+        set -euo pipefail
+        args=(scan --path "$INPUT_PATH" --format sarif --out "$INPUT_SARIF" --quiet)
+        if [ -n "$INPUT_POLICY" ]; then
+          args+=(--policy "$INPUT_POLICY")
+        fi
+        if [ -n "$INPUT_BASELINE" ]; then
+          args+=(--baseline "$INPUT_BASELINE")
+        fi
+        if [ -n "$INPUT_EXCLUDE" ]; then
+          IFS=',' read -ra prefixes <<< "$INPUT_EXCLUDE"
+          for prefix in "${prefixes[@]}"; do
+            if [ -n "$prefix" ]; then
+              args+=(--exclude "$prefix")
+            fi
+          done
+        fi
+        appsec-engine "${args[@]}"
+
+    - name: Upload SARIF
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}

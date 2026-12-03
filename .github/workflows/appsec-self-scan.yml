@@ -1,0 +1,25 @@
+name: Self scan
+
+# Manual dogfooding run: scans this repository with the published action and the
+# repository policy. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    name: Scan this repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./
+        with:
+          path: .
+          policy: .appsec.yml
+          sarif-file: appsec-results.sarif
+          upload-sarif: 'true'
+          exclude: 'examples,internal/manifests/testdata'

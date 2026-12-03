@@ -58,8 +58,11 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 11 | JS/TS symbol usage extraction | done |
 | 12 | JS/TS symbol-level reachability (curated dataset) | done |
 | 13 | Project infrastructure: license, CI, releases, Docker | done |
-| 14 | GitHub Action and CI integration | planned |
+| 14 | GitHub Action and CI integration | done |
 | 15 | Quality: CLI tests, fuzz targets, lockfile corpus | planned |
+
+CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
+[docs/CI.md](docs/CI.md).
 
 ## JS/TS symbol-level reachability (stages 11-12)
 
