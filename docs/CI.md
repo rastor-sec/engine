@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: rastor-sec/engine@v0.6.0
+      - uses: rastor-sec/engine@v0.7.0
         with:
           path: .
           policy: .rastor.yml
@@ -65,7 +65,7 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: rastor-sec/engine@v0.6.0
+- uses: rastor-sec/engine@v0.7.0
   with:
     path: .
     policy: .rastor.yml

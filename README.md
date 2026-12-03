@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.6.0
+- uses: rastor-sec/engine@v0.7.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -72,7 +72,7 @@ Current results and limitations are in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Status
 
-Current release: **v0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.7.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -114,15 +114,16 @@ CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
 ## JS/TS symbol-level reachability (stages 11-12)
 
 The engine extracts, per npm package, which exported symbols the project
-actually uses: ES module imports (named, default, namespace, dynamic),
+actually calls: ES module imports (named, default, namespace, dynamic),
 CommonJS `require` forms (destructuring, namespace, member chains), re-exports
 and TypeScript type-only imports (ignored, they are erased at runtime).
 
 Those usages are correlated with a curated dataset of advisories and the
 symbols they affect (`internal/vulnsymbols/data.json`):
 
-- affected symbol used -> `reachability: "symbol"`, `evidence.symbol` names it;
-- package imported but no affected symbol used -> `reachability: "not_used"`,
+- affected symbol called -> `reachability: "symbol"`, `evidence.symbol` names it;
+- package imported but no affected symbol called (including import-only or a
+  reference without a call) -> `reachability: "not_used"`,
   `reachable: false`, and the priority is down-weighted;
 - whole-module advisory on an imported package -> `reachability: "module"`;
 - unknown advisories keep `reachability: "import"` when the package is imported,

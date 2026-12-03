@@ -26,6 +26,7 @@ recorded OSV responses. No network is used.
 |---|---|---|
 | `lodash-template-symbol` | `symbol` | `_.template` is used; CVE-2021-23337 affects `template` |
 | `lodash-get-not-used` | `not_used` | lodash is imported but only `_.get` is used |
+| `lodash-import-only-not-used` | `not_used` | `import { template }` without a call is not symbol evidence |
 | `lodash-zip-used` | `symbol` | `_.zipObjectDeep` is used; CVE-2020-8203 affects it |
 | `lodash-multi-advisory` | `symbol` + `not_used` | two advisories on one package, different symbols |
 | `axios-module` | `module` | whole-package advisory and axios is imported |
@@ -44,15 +45,15 @@ recorded OSV responses. No network is used.
 ## Results
 
 ```
-cases:                 16
-findings:              16
-expected findings:     16
-matched:               16
+cases:                 17
+findings:              17
+expected findings:     17
+matched:               17
 false positives:       0
-reachability exact:    16/16 (100.0%)
+reachability exact:    17/17 (100.0%)
 precision:             100.0%
 recall:                100.0%
-actionable findings:   9/16 (56.2%)
+actionable findings:   9/17 (52.9%)
 ```
 
 The corpus is balanced: almost half of the expected findings are intentionally

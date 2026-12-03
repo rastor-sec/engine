@@ -37,6 +37,44 @@ utils.helper()
 	}
 }
 
+func TestImportOnlyIsNotSymbolEvidence(t *testing.T) {
+	got := analyzeSource(`
+import { template } from 'lodash'
+import _ from 'lodash-es'
+import * as ns from 'utils'
+const a = _.template
+const b = ns.helper
+`)
+	if len(got["lodash"]) != 0 {
+		t.Fatalf("import-only lodash must have no symbols: %v", got["lodash"])
+	}
+	if len(got["lodash-es"]) != 0 {
+		t.Fatalf("referenced default member must not count as a call: %v", got["lodash-es"])
+	}
+	if len(got["utils"]) != 0 {
+		t.Fatalf("namespace reference must not count as a call: %v", got["utils"])
+	}
+}
+
+func TestNamespaceAndOptionalCalls(t *testing.T) {
+	got := analyzeSource(`
+import _ from 'lodash'
+import * as ns from 'utils'
+import u from 'utils'
+_.template('x')
+ns.helper()
+ns?.helper()
+ns.helper?.()
+u.helper?.()
+`)
+	if !reflect.DeepEqual(got["lodash"], []string{"template"}) {
+		t.Fatalf("lodash symbols: %v", got["lodash"])
+	}
+	if !reflect.DeepEqual(got["utils"], []string{"helper"}) {
+		t.Fatalf("utils symbols: %v", got["utils"])
+	}
+}
+
 func TestTypeOnlyImportsIgnored(t *testing.T) {
 	got := analyzeSource(`
 import type { Foo } from 'typed-pkg'

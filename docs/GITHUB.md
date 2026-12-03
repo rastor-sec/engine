@@ -78,8 +78,8 @@ so it cannot overwrite the new mark.
 - [ ] Publish the security policy (`SECURITY.md`) and the contributing guide.
 - [ ] Protect `main`: require the CI workflow, no force pushes.
 - [ ] Enable Dependabot alerts and security updates.
-- [ ] Publish the `v0.6.0` release using the text in
-      `docs/release-notes/v0.6.0.md`.
+- [ ] Publish the `v0.7.0` release using the text in
+      `docs/release-notes/v0.7.0.md`.
 - [ ] Verify the release assets (six archives plus `checksums.txt`) and the
       `ghcr.io/rastor-sec/engine` image.
 - [ ] Optionally list the action in the GitHub Marketplace (the manifest already
@@ -87,7 +87,7 @@ so it cannot overwrite the new mark.
 
 ## Release title
 
-    v0.6.0 — broader curated coverage: 28 advisories, 22 packages
+    v0.7.0 — symbol evidence requires calls, not imports
 
 ## Repository name
 

@@ -6,13 +6,13 @@ import (
 	"github.com/rastor-sec/engine/internal/vulnsymbols"
 )
 
-// applyJSSymbols records the symbols the project uses from each npm package and
-// correlates them with the curated vulnerable-symbol dataset.
+// applyJSSymbols records the symbols the project calls from each npm package
+// and correlates them with the curated vulnerable-symbol dataset.
 //
-// A curated advisory with a used affected symbol becomes symbol evidence; a
+// A curated advisory with a called affected symbol becomes symbol evidence; a
 // module-wide advisory on an imported package becomes module evidence; importing
 // a package without curated coverage stays at import evidence. If the package is
-// imported but none of the affected symbols are used, the finding is marked
+// imported but none of the affected symbols are called, the finding is marked
 // not_used and down-weighted.
 func applyJSSymbols(findings []model.Finding, usages map[string]*jssymbols.Usage, directByPURL map[string]bool) int {
 	refined := 0

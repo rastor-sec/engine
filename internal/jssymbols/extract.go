@@ -157,8 +157,10 @@ func analyzeFile(tokens []Token) map[string]*Usage {
 		}
 	}
 
-	// Call sites: localName(...) uses the imported symbol; ns.member references
-	// a namespace member.
+	// Call sites: localName(...) uses the imported symbol; ns.member(...) uses a
+	// namespace member. Member references without a call (for example
+	// `const fn = _.template`) are not symbol evidence: importing and even
+	// referencing a function does not prove it runs.
 	for i := 0; i < len(tokens); i++ {
 		if tokens[i].Kind != Ident {
 			continue
@@ -168,15 +170,29 @@ func analyzeFile(tokens []Token) map[string]*Usage {
 			if local, ok := locals[name]; ok && local.symbol != "" {
 				markSymbol(local.pkg, local.symbol)
 			}
+			continue
 		}
-		if i+2 < len(tokens) && tokens[i+1].Text == "." && tokens[i+2].Kind == Ident {
-			member := tokens[i+2].Text
-			if pkg, ok := namespaces[name]; ok {
-				markSymbol(pkg, member)
-			}
-			if local, ok := locals[name]; ok && local.symbol == "default" {
-				markSymbol(local.pkg, member)
-			}
+		// Member call: name.member(...), name?.member(...) and name.member?.(...).
+		j := i + 1
+		if j < len(tokens) && tokens[j].Text == "?" {
+			j++
+		}
+		if j+1 >= len(tokens) || tokens[j].Text != "." || tokens[j+1].Kind != Ident {
+			continue
+		}
+		member := tokens[j+1].Text
+		k := j + 2
+		if k < len(tokens) && tokens[k].Text == "?" {
+			k++
+		}
+		if k >= len(tokens) || tokens[k].Text != "(" {
+			continue
+		}
+		if pkg, ok := namespaces[name]; ok {
+			markSymbol(pkg, member)
+		}
+		if local, ok := locals[name]; ok && local.symbol == "default" {
+			markSymbol(local.pkg, member)
 		}
 	}
 	return usages

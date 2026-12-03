@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.7.0] - 2026-12-03
+
+### Changed (breaking)
+
+- JS/TS symbol evidence now requires a call. Importing a symbol, aliasing it or
+  taking a member reference without invoking it is no longer `symbol`; those
+  findings stay `not_used` when a curated advisory matches. Namespace and
+  default-export member calls (`ns.member()`, `_.template()`) still count.
+- Optional-call syntax (`ns?.member()`, `ns.member?.()`) is recognized.
+
+### Added
+
+- The conformance benchmark grows to 17 cases with an import-only lodash case
+  proving that `import { template }` alone never produces symbol evidence.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
@@ -173,6 +188,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.7.0]: https://github.com/rastor-sec/engine/releases/tag/v0.7.0
 [0.6.0]: https://github.com/rastor-sec/engine/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rastor-sec/engine/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rastor-sec/engine/releases/tag/v0.4.0

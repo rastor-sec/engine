@@ -6,7 +6,7 @@
 // require() forms (destructuring, namespace and member chains), re-exports and
 // type-only imports (which are erased at runtime and must not count as usage).
 // It reports, per package, whether the package is imported and which of its
-// symbols are actually referenced.
+// symbols are actually called (or explicitly extracted, for require chains).
 package jssymbols
 
 import (
@@ -23,8 +23,9 @@ import (
 type Usage struct {
 	// Imported is true when the package is imported anywhere.
 	Imported bool
-	// Symbols are the package symbols referenced by the project (function names
-	// or members). "default" appears when the default export is called.
+	// Symbols are the package symbols the project calls (function names or
+	// members), or explicitly extracts through require chains. "default"
+	// appears when the default export is called.
 	Symbols map[string]bool
 }
 
