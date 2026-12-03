@@ -1,6 +1,0 @@
-﻿version: 1
-fail_on: [critical]
-ignore:
-  - fingerprint: "210491f438d81d98fcd2a619db7d2f01"
-    reason: "Aceptado temporalmente por el equipo"
-    expires_at: "2099-12-31"
