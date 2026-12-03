@@ -110,6 +110,77 @@ func TestScanSkipsSecretsWhenDisabled(t *testing.T) {
 	}
 }
 
+func TestScanAnnotatesReachability(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	writeFile(t, root, "package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	writeFile(t, root, "src/app.js", "const _ = require('lodash')\n")
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fake OSV reports GHSA-35jh for lodash 4.17.20.
+	var lodash *model.Finding
+	for i := range report.Findings {
+		if report.Findings[i].Package != nil && report.Findings[i].Package.Name == "lodash" {
+			lodash = &report.Findings[i]
+		}
+	}
+	if lodash == nil {
+		t.Fatal("lodash finding missing")
+	}
+	if lodash.Reachable == nil || !*lodash.Reachable {
+		t.Fatalf("lodash is imported, reachable must be true: %+v", lodash.Reachable)
+	}
+	// high(80) * direct(1.10) * reachable(1.15) = 101 -> clamped to 100.
+	if lodash.Priority != 100 {
+		t.Fatalf("priority: %d", lodash.Priority)
+	}
+	if report.Stats.Reachable != 1 {
+		t.Fatalf("reachable stats: %d", report.Stats.Reachable)
+	}
+}
+
+func TestScanDownweightsUnusedVulnerablePackage(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	writeFile(t, root, "package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	writeFile(t, root, "src/app.js", "const x = require('left-pad')\n")
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := report.Findings[0]
+	if f.Reachable == nil || *f.Reachable {
+		t.Fatalf("unused package must be reachable=false: %+v", f.Reachable)
+	}
+	// high(80) * direct(1.10) * unreachable(0.75) = 66.
+	if f.Priority != 66 {
+		t.Fatalf("priority: %d", f.Priority)
+	}
+}
+
+func TestScanKeepsUnknownReachabilityWhenNoSources(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "requirements.txt", "flask==2.2.5\n")
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range report.Findings {
+		if f.Reachable != nil {
+			t.Fatalf("without source files reachability must remain unknown: %+v", f)
+		}
+	}
+}
+
 func TestScanProducesFindings(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)

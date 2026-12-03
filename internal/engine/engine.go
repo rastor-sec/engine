@@ -16,6 +16,7 @@ import (
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/osv"
+	"github.com/appsecuy/engine/internal/reachability"
 	"github.com/appsecuy/engine/internal/secrets"
 )
 
@@ -33,7 +34,9 @@ type Stats struct {
 	Findings     int            `json:"findings"`
 	BySeverity   map[string]int `json:"by_severity"`
 	BySource     map[string]int `json:"by_source"`
-	DurationMS   int64          `json:"duration_ms"`
+	// Reachable counts findings whose vulnerable package is imported by the code.
+	Reachable  int   `json:"reachable_findings"`
+	DurationMS int64 `json:"duration_ms"`
 	// OSVQueries counts the packages queried, including cache hits.
 	OSVQueries int `json:"osv_queries"`
 }
@@ -43,6 +46,7 @@ type Engine struct {
 	cfg     config.Config
 	osv     *osv.Client
 	secrets *secrets.Scanner
+	reach   *reachability.Analyzer
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
@@ -58,6 +62,7 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 		cfg:     cfg,
 		osv:     osv.New(cfg.OSVAPIBaseURL, nil, cfg.OSVBatchSize, cache),
 		secrets: secrets.New(cfg.GitleaksPath, cfg.ToolTimeout),
+		reach:   reachability.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
 	}
 }
 
@@ -83,9 +88,33 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 	}
 
 	var findings []model.Finding
+	directByPURL := make(map[string]bool, len(inventory.Dependencies))
 	for _, dep := range inventory.Dependencies {
+		directByPURL[dep.PURL] = dep.Direct
 		for _, v := range vulns[dep.PURL] {
 			findings = append(findings, buildFinding(dep, v))
+		}
+	}
+
+	// Reachability: mark whether the vulnerable package is imported and refine
+	// the priority accordingly (the only signal that needs source inspection).
+	reachable, err := e.reach.Analyze(root, inventory.Dependencies)
+	if err != nil {
+		return Report{}, fmt.Errorf("reachability: %w", err)
+	}
+	reachableCount := 0
+	for i := range findings {
+		if findings[i].Package == nil {
+			continue
+		}
+		r, ok := reachable[findings[i].Package.PURL]
+		if !ok {
+			continue
+		}
+		findings[i].Reachable = r
+		findings[i].Priority = priority(findings[i].Severity, directByPURL[findings[i].Package.PURL], r)
+		if r != nil && *r {
+			reachableCount++
 		}
 	}
 
@@ -113,6 +142,7 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			Findings:     len(findings),
 			BySeverity:   countSeverity(findings),
 			BySource:     countSource(findings),
+			Reachable:    reachableCount,
 			DurationMS:   time.Since(start).Milliseconds(),
 			OSVQueries:   len(inventory.Dependencies),
 		},
@@ -138,7 +168,7 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 		Title:        fmt.Sprintf("%s in %s %s", v.ID, dep.Name, dep.Version),
 		Description:  truncate(firstNonEmpty(v.Summary, v.Details), 600),
 		Severity:     v.Severity,
-		Priority:     priority(v.Severity, dep.Direct),
+		Priority:     priority(v.Severity, dep.Direct, nil),
 		ExternalRefs: externalRefs(v),
 		CVSSScore:    v.CVSSScore,
 		CVSSVector:   v.CVSSVector,
@@ -154,9 +184,9 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 	}
 }
 
-// priority scores findings 0-100. This is the stage-2 heuristic; reachability
-// (stage 4) refines it further.
-func priority(sev model.Severity, direct bool) int {
+// priority scores findings 0-100. Reachability refines the base heuristic:
+// imported code is escalated, unused packages are down-weighted.
+func priority(sev model.Severity, direct bool, reachable *bool) int {
 	base := map[model.Severity]int{
 		model.SeverityCritical: 100,
 		model.SeverityHigh:     80,
@@ -166,6 +196,13 @@ func priority(sev model.Severity, direct bool) int {
 	}[sev]
 	if direct {
 		base = base * 110 / 100
+	}
+	if reachable != nil {
+		if *reachable {
+			base = base * 115 / 100
+		} else {
+			base = base * 75 / 100
+		}
 	}
 	if base > 100 {
 		base = 100

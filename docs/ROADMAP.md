@@ -37,10 +37,13 @@ independently.
 - Rule-based severity (private keys critical, other secrets high) and stable
   fingerprints; a missing binary degrades to an explicit warning.
 
-## Stage 4 — Reachability
+## Stage 4 — Reachability (done)
 
-- Import analysis per ecosystem to flag "reachable" vulnerable packages.
-- Priority adjustment based on reachability and directness.
+- Import analysis for npm (require/import), Python and Go sources with bounded
+  file scanning; vendor/cache directories are skipped.
+- Reachable/unreachable/unknown semantics: a package is only marked unreachable
+  when the language's sources were actually inspected.
+- Priority refined: direct +10%, reachable +15%, unreachable -25% (0-100).
 
 ## Stage 5 — Engine orchestration
 
