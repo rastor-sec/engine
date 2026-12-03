@@ -1,0 +1,20 @@
+# Binaries
+bin/
+dist/
+*.exe
+
+# Go
+*.test
+*.out
+coverage.out
+.gocache/
+.gomodcache/
+.gopath/
+
+# Local configuration
+.env
+*.local
+
+# OS
+.DS_Store
+Thumbs.db

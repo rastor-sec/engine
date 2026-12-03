@@ -1,0 +1,106 @@
+// Package config loads engine configuration from environment variables.
+//
+// Every setting has a documented default so the engine can run without any
+// configuration in development. Configuration is loaded once at startup and is
+// immutable for the lifetime of the process.
+package config
+
+import (
+	"os"
+	"strconv"
+	"time"
+)
+
+// Config holds the engine configuration.
+type Config struct {
+	// OSVAPIBaseURL is the OSV API endpoint (https://api.osv.dev).
+	OSVAPIBaseURL string
+	// OSVTimeout bounds a single OSV batch request.
+	OSVTimeout time.Duration
+	// OSVBatchSize is the number of packages per OSV query batch.
+	OSVBatchSize int
+
+	// GitleaksPath is the path to the Gitleaks binary.
+	GitleaksPath string
+	// ToolTimeout bounds a single external tool execution.
+	ToolTimeout time.Duration
+	// ScanTimeout bounds a whole scan.
+	ScanTimeout time.Duration
+
+	// WorkDir is where ephemeral workspaces are created.
+	WorkDir string
+	// MaxFileBytes is the maximum size of a single file read during parsing.
+	MaxFileBytes int64
+	// MaxSourceFiles bounds the number of source files inspected by the
+	// reachability analyzer.
+	MaxSourceFiles int
+}
+
+// Default returns the default configuration.
+func Default() Config {
+	return Config{
+		OSVAPIBaseURL:  "https://api.osv.dev",
+		OSVTimeout:     60 * time.Second,
+		OSVBatchSize:   500,
+		GitleaksPath:   "gitleaks",
+		ToolTimeout:    5 * time.Minute,
+		ScanTimeout:    15 * time.Minute,
+		WorkDir:        "./.engine-work",
+		MaxFileBytes:   20 << 20, // 20 MiB
+		MaxSourceFiles: 5000,
+	}
+}
+
+// Load returns the configuration built from the process environment.
+func Load() Config { return LoadFrom(getenv) }
+
+// LoadFrom builds a configuration from a lookup function, which makes the
+// loader testable without mutating the process environment.
+func LoadFrom(getenv func(string) string) Config {
+	cfg := Default()
+	if v := getenv("OSV_API_BASE_URL"); v != "" {
+		cfg.OSVAPIBaseURL = v
+	}
+	cfg.OSVTimeout = duration(getenv("OSV_TIMEOUT"), cfg.OSVTimeout)
+	cfg.OSVBatchSize = positiveInt(getenv("OSV_BATCH_SIZE"), cfg.OSVBatchSize)
+	if v := getenv("GITLEAKS_PATH"); v != "" {
+		cfg.GitleaksPath = v
+	}
+	cfg.ToolTimeout = duration(getenv("TOOL_TIMEOUT"), cfg.ToolTimeout)
+	cfg.ScanTimeout = duration(getenv("SCAN_TIMEOUT"), cfg.ScanTimeout)
+	if v := getenv("ENGINE_WORK_DIR"); v != "" {
+		cfg.WorkDir = v
+	}
+	cfg.MaxFileBytes = positiveInt64(getenv("MAX_FILE_BYTES"), cfg.MaxFileBytes)
+	cfg.MaxSourceFiles = positiveInt(getenv("MAX_SOURCE_FILES"), cfg.MaxSourceFiles)
+	return cfg
+}
+
+func getenv(key string) string { return os.Getenv(key) }
+
+func duration(raw string, def time.Duration) time.Duration {
+	if raw == "" {
+		return def
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return def
+	}
+	return d
+}
+
+func positiveInt(raw string, def int) int {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return def
+	}
+	return n
+}
+
+func positiveInt64(raw string, def int64) int64 {
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return def
+	}
+	return n
+}
