@@ -9,6 +9,9 @@ build:
 test:
 	go test ./...
 
+bench:
+	go run ./cmd/bench
+
 race:
 	go test -race ./...
 

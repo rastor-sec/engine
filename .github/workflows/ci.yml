@@ -60,6 +60,9 @@ jobs:
       - name: Build
         run: make build VERSION=ci
 
+      - name: Reachability benchmark
+        run: go run ./cmd/bench
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest

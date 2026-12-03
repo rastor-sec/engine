@@ -57,6 +57,18 @@ scan continues with an explicit warning. The GitHub Action installs pinned
 versions of both by default (`install-tools: 'false'` opts out); the CLI leaves
 them to the user.
 
+## Benchmark
+
+A reproducible reachability conformance corpus runs offline against recorded OSV
+data and is enforced in CI:
+
+```bash
+make bench
+```
+
+It covers symbol, module, import, not_used, not_imported, unknown and clean cases.
+Current results and limitations are in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+
 
 ## Status
 
