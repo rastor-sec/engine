@@ -7,11 +7,16 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,18 +31,53 @@ import (
 // scanTimeout bounds an API-triggered scan.
 const scanTimeout = 15 * time.Minute
 
-// Server wires the store and the engine behind an http.Handler.
-type Server struct {
-	store   *store.Store
-	engine  *engine.Engine
-	version string
-	token   string
+// Options configures the API's security boundaries.
+type Options struct {
+	// Token is required on every /v1 route. When empty, Insecure must be true
+	// for the server to start.
+	Token string
+	// Insecure allows an empty token. Local development only.
+	Insecure bool
+	// ScanRoot is the directory tree the API may scan.
+	ScanRoot string
+	// RateLimit is the maximum requests per minute per client IP; zero
+	// disables the limiter.
+	RateLimit int
 }
 
-// New builds the HTTP handler. When token is non-empty, every /v1 route
-// requires "Authorization: Bearer <token>".
-func New(st *store.Store, eng *engine.Engine, engineVersion, token string) http.Handler {
-	s := &Server{store: st, engine: eng, version: engineVersion, token: token}
+// Server wires the store and the engine behind an http.Handler.
+type Server struct {
+	store    *store.Store
+	engine   *engine.Engine
+	version  string
+	token    string
+	insecure bool
+	scanRoot string
+	limiter  *rateLimiter
+}
+
+// New builds the HTTP handler. Every /v1 route requires the bearer token unless
+// Options.Insecure is set, and every scan path must resolve inside ScanRoot.
+func New(st *store.Store, eng *engine.Engine, engineVersion string, opts Options) http.Handler {
+	root := opts.ScanRoot
+	if root == "" {
+		root = "."
+	}
+	if abs, err := filepath.Abs(root); err == nil {
+		root = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+	s := &Server{
+		store:    st,
+		engine:   eng,
+		version:  engineVersion,
+		token:    opts.Token,
+		insecure: opts.Insecure,
+		scanRoot: filepath.Clean(root),
+		limiter:  newRateLimiter(opts.RateLimit),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("POST /v1/scans", s.createScan)
@@ -49,11 +89,40 @@ func New(st *store.Store, eng *engine.Engine, engineVersion, token string) http.
 	mux.HandleFunc("GET /v1/scans/{scanID}/sarif", s.scanSARIF)
 	mux.HandleFunc("GET /v1/scans/{scanID}/diff", s.scanDiff)
 	mux.HandleFunc("GET /v1/findings", s.listFindings)
-	return s.requireAuth(mux)
+	return s.securityHeaders(s.rateLimit(s.requireAuth(mux)))
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	if s.token == "" {
+		if s.insecure {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/healthz" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeError(w, http.StatusServiceUnavailable, "api_token_required",
+				"set RASTOR_API_TOKEN, or RASTOR_API_INSECURE=true for local-only use")
+		})
+	}
+	expected := []byte("Bearer " + s.token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		provided := []byte(r.Header.Get("Authorization"))
+		if subtle.ConstantTimeCompare(provided, expected) != 1 {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or missing API token")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) rateLimit(next http.Handler) http.Handler {
+	if s.limiter == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -61,12 +130,59 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer "+s.token {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or missing API token")
+		if !s.limiter.allow(clientIP(r), time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// rateLimiter is a fixed-window, per-IP request counter.
+type rateLimiter struct {
+	mu     sync.Mutex
+	limit  int
+	window time.Time
+	hits   map[string]int
+}
+
+func newRateLimiter(limit int) *rateLimiter {
+	if limit <= 0 {
+		return nil
+	}
+	return &rateLimiter{limit: limit, hits: make(map[string]int)}
+}
+
+func (l *rateLimiter) allow(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	window := now.Truncate(time.Minute)
+	if !window.Equal(l.window) {
+		l.window = window
+		l.hits = make(map[string]int)
+	}
+	if l.hits[ip] >= l.limit {
+		return false
+	}
+	l.hits[ip]++
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -89,14 +205,15 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "validation_error", "path is required")
 		return
 	}
-	if info, err := os.Stat(req.Path); err != nil || !info.IsDir() {
-		writeError(w, http.StatusBadRequest, "invalid_path", fmt.Sprintf("path %q is not a readable directory", req.Path))
+	scanPath, err := s.resolveScanPath(req.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_path", err.Error())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), scanTimeout)
 	defer cancel()
 
-	result, err := s.engine.Scan(ctx, req.Path, req.Excludes)
+	result, err := s.engine.Scan(ctx, scanPath, req.Excludes)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "scan_failed", err.Error())
 		return
@@ -187,10 +304,16 @@ func (s *Server) scanSBOM(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "storage_error", err.Error())
 		return
 	}
+	edges, err := s.store.ScanEdges(r.Context(), scanID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error", err.Error())
+		return
+	}
 	inventory := model.Inventory{
 		Path:         summary.Target,
 		GeneratedAt:  summary.CreatedAt,
 		Dependencies: deps,
+		Edges:        edges,
 	}
 	artifact, err := report.CycloneDX(inventory, report.Options{EngineVersion: s.version})
 	if err != nil {
@@ -258,6 +381,31 @@ func (s *Server) listFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"findings": findings})
+}
+
+// resolveScanPath anchors relative paths to the configured scan root and
+// rejects anything that escapes it.
+func (s *Server) resolveScanPath(raw string) (string, error) {
+	path := raw
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(s.scanRoot, path)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("path %q is invalid", raw)
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	rel, err := filepath.Rel(s.scanRoot, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return "", errors.New("path is outside the allowed scan root")
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("path %q is not a readable directory", raw)
+	}
+	return abs, nil
 }
 
 func scanIDParam(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {

@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS scans (
     engine_version text NOT NULL DEFAULT ''
 );
 
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS reachability jsonb NOT NULL DEFAULT '{}'::jsonb;
+
 CREATE INDEX IF NOT EXISTS idx_scans_target ON scans (target, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS scan_dependencies (
@@ -29,6 +31,13 @@ CREATE TABLE IF NOT EXISTS scan_dependencies (
     direct    boolean NOT NULL DEFAULT true,
     purl      text NOT NULL,
     PRIMARY KEY (scan_id, purl)
+);
+
+CREATE TABLE IF NOT EXISTS scan_edges (
+    scan_id   uuid NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    from_purl text NOT NULL,
+    to_purl   text NOT NULL,
+    PRIMARY KEY (scan_id, from_purl, to_purl)
 );
 
 CREATE TABLE IF NOT EXISTS findings (
@@ -46,6 +55,7 @@ CREATE TABLE IF NOT EXISTS findings (
     cvss_vector  text NOT NULL DEFAULT '',
     fix_version  text NOT NULL DEFAULT '',
     reachable    boolean,
+    reachability text NOT NULL DEFAULT '',
     package      jsonb,
     evidence     jsonb NOT NULL DEFAULT '{}'::jsonb,
     tool_version text NOT NULL DEFAULT '',
@@ -56,6 +66,7 @@ CREATE TABLE IF NOT EXISTS findings (
 
 CREATE INDEX IF NOT EXISTS idx_findings_target ON findings (target, severity);
 CREATE INDEX IF NOT EXISTS idx_findings_fingerprint ON findings (target, fingerprint);
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS reachability text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS scan_findings (
     scan_id    uuid NOT NULL REFERENCES scans(id) ON DELETE CASCADE,

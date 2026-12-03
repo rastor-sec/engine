@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'true'
   version:
-    description: 'rastor release to install (tag, for example v0.4.0) or "latest"'
+    description: 'rastor release to install (tag, for example v0.5.0) or "latest"'
     required: false
     default: 'latest'
   exclude:

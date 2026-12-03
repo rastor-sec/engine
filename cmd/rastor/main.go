@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -26,7 +27,7 @@ import (
 )
 
 // version is the engine version, injectable at build time with -ldflags.
-var version = "0.4.0"
+var version = "0.5.0"
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")
@@ -302,7 +303,8 @@ func runServe(ctx context.Context, args []string) error {
 	addr := fs.String("addr", "", "listen address (default RASTOR_API_ADDR)")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: rastor serve [--addr :8080]")
-		fmt.Fprintln(os.Stderr, "Environment: RASTOR_DATABASE_URL, RASTOR_API_ADDR, RASTOR_API_TOKEN")
+		fmt.Fprintln(os.Stderr, "Environment: RASTOR_DATABASE_URL, RASTOR_API_ADDR, RASTOR_API_TOKEN,")
+		fmt.Fprintln(os.Stderr, "             RASTOR_SCAN_ROOT, RASTOR_API_RATE_LIMIT, RASTOR_API_INSECURE")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -312,15 +314,31 @@ func runServe(ctx context.Context, args []string) error {
 	if *addr == "" {
 		*addr = cfg.APIAddr
 	}
+	if cfg.APIToken == "" && !cfg.APIInsecure {
+		return errors.New("RASTOR_API_TOKEN is required; set RASTOR_API_INSECURE=true only for local development")
+	}
+	scanRoot, err := filepath.Abs(cfg.APIScanRoot)
+	if err != nil {
+		return fmt.Errorf("scan root: %w", err)
+	}
+	if info, err := os.Stat(scanRoot); err != nil || !info.IsDir() {
+		return fmt.Errorf("scan root %q is not a readable directory", scanRoot)
+	}
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
 	defer st.Close()
 
+	handler := api.New(st, engine.New(cfg), version, api.Options{
+		Token:     cfg.APIToken,
+		Insecure:  cfg.APIInsecure,
+		ScanRoot:  scanRoot,
+		RateLimit: cfg.APIRateLimit,
+	})
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(st, engine.New(cfg), version, cfg.APIToken),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		// WriteTimeout is deliberately unset: scans run synchronously and can
@@ -328,7 +346,11 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	fmt.Fprintf(os.Stderr, "rastor %s listening on %s\n", version, *addr)
+	if cfg.APIInsecure && cfg.APIToken == "" {
+		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (INSECURE: no API token)\n", version, *addr)
+	} else {
+		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (scan root %s)\n", version, *addr, scanRoot)
+	}
 
 	select {
 	case <-ctx.Done():

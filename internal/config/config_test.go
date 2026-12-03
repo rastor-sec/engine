@@ -15,15 +15,19 @@ func TestLoadFromDefaults(t *testing.T) {
 
 func TestLoadFromOverrides(t *testing.T) {
 	env := map[string]string{
-		"OSV_API_BASE_URL": "http://localhost:9000",
-		"OSV_TIMEOUT":      "10s",
-		"OSV_BATCH_SIZE":   "50",
-		"GITLEAKS_PATH":    "/usr/local/bin/gitleaks",
-		"TOOL_TIMEOUT":     "1m",
-		"SCAN_TIMEOUT":     "5m",
-		"RASTOR_WORK_DIR":  "/tmp/work",
-		"MAX_FILE_BYTES":   "1024",
-		"MAX_SOURCE_FILES": "100",
+		"OSV_API_BASE_URL":      "http://localhost:9000",
+		"OSV_TIMEOUT":           "10s",
+		"OSV_BATCH_SIZE":        "50",
+		"GITLEAKS_PATH":         "/usr/local/bin/gitleaks",
+		"TOOL_TIMEOUT":          "1m",
+		"SCAN_TIMEOUT":          "5m",
+		"RASTOR_WORK_DIR":       "/tmp/work",
+		"MAX_FILE_BYTES":        "1024",
+		"MAX_SOURCE_FILES":      "100",
+		"RASTOR_API_TOKEN":      "secret",
+		"RASTOR_API_INSECURE":   "true",
+		"RASTOR_SCAN_ROOT":      "/srv/repos",
+		"RASTOR_API_RATE_LIMIT": "15",
 	}
 	cfg := LoadFrom(func(k string) string { return env[k] })
 	if cfg.OSVAPIBaseURL != "http://localhost:9000" {
@@ -50,13 +54,17 @@ func TestLoadFromOverrides(t *testing.T) {
 	if cfg.MaxSourceFiles != 100 {
 		t.Errorf("MaxSourceFiles = %d", cfg.MaxSourceFiles)
 	}
+	if cfg.APIToken != "secret" || !cfg.APIInsecure || cfg.APIScanRoot != "/srv/repos" || cfg.APIRateLimit != 15 {
+		t.Errorf("API config = %+v", cfg)
+	}
 }
 
 func TestLoadFromInvalidValuesFallBack(t *testing.T) {
 	env := map[string]string{
-		"OSV_TIMEOUT":    "not-a-duration",
-		"OSV_BATCH_SIZE": "-5",
-		"MAX_FILE_BYTES": "abc",
+		"OSV_TIMEOUT":           "not-a-duration",
+		"OSV_BATCH_SIZE":        "-5",
+		"MAX_FILE_BYTES":        "abc",
+		"RASTOR_API_RATE_LIMIT": "-1",
 	}
 	cfg := LoadFrom(func(k string) string { return env[k] })
 	def := Default()
@@ -68,5 +76,8 @@ func TestLoadFromInvalidValuesFallBack(t *testing.T) {
 	}
 	if cfg.MaxFileBytes != def.MaxFileBytes {
 		t.Errorf("invalid int64 must fall back to default")
+	}
+	if cfg.APIRateLimit != def.APIRateLimit {
+		t.Errorf("negative rate limit must fall back to default")
 	}
 }

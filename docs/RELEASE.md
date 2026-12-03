@@ -37,9 +37,9 @@ make release-check   # requires goreleaser
 ## Tag and publish
 
 ```bash
-git tag -a v0.4.0 -m "Rastor v0.4.0"
+git tag -a v0.5.0 -m "Rastor v0.5.0"
 git push origin main
-git push origin v0.4.0
+git push origin v0.5.0
 ```
 
 The `Release` workflow then:
@@ -54,11 +54,11 @@ The `Release` workflow then:
 - The release page lists six archives plus `checksums.txt`; `LICENSE` and
   `README.md` are included in each archive.
 - `./rastor version` prints the tagged version.
-- `docker run --rm ghcr.io/rastor-sec/engine:0.4.0 version` prints the same version.
+- `docker run --rm ghcr.io/rastor-sec/engine:0.5.0 version` prints the same version.
 - The GitHub Action resolves `latest` and runs:
 
 ```yaml
-- uses: rastor-sec/engine@v0.4.0
+- uses: rastor-sec/engine@v0.5.0
   with:
     path: .
     policy: .rastor.yml

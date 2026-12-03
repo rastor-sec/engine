@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.5.0] - 2026-12-03
+
+### Security
+
+- The HTTP API now fails closed: `RASTOR_API_TOKEN` is required, and the server
+  refuses to start without it. `RASTOR_API_INSECURE=true` is an explicit
+  local-development escape hatch.
+- Scan requests are restricted to `RASTOR_SCAN_ROOT` (default: the current
+  directory). Absolute paths, relative traversal and symlinks that resolve
+  outside the root are rejected.
+- The API rate-limits each client IP (60 requests/minute by default;
+  `RASTOR_API_RATE_LIMIT=0` disables it) and compares bearer tokens in constant
+  time. API responses set `nosniff` and `no-store`.
+
+### Added
+
+- Persisted scans keep the reachability evidence per finding and the
+  `reachability` summary map; the API returns both.
+- Persisted scans keep the SBOM dependency edges, so `/v1/scans/{id}/sbom`
+  returns the same graph as the CLI.
+
+### Fixed
+
+- Schema migrations take a PostgreSQL advisory lock, so concurrent API/CLI/test
+  starts no longer race on `CREATE TABLE`.
+
+### Breaking
+
+- API scans outside the configured root are rejected.
+- A token is mandatory unless `RASTOR_API_INSECURE=true` is set.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
@@ -122,6 +153,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.5.0]: https://github.com/rastor-sec/engine/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rastor-sec/engine/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rastor-sec/engine/releases/tag/v0.3.0
 [0.2.1]: https://github.com/rastor-sec/engine/releases/tag/v0.2.1

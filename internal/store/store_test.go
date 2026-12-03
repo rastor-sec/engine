@@ -27,9 +27,8 @@ func testStore(t *testing.T) *Store {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(st.Close)
-	if _, err := st.pool.Exec(ctx, `TRUNCATE scans, findings, scan_dependencies, scan_findings CASCADE`); err != nil {
-		t.Fatalf("truncate: %v", err)
-	}
+	// Tests use unique targets; do not truncate shared tables, because the API
+	// and store packages run in parallel against the same database.
 	return st
 }
 
@@ -41,10 +40,12 @@ func sampleReport(target string, fingerprints ...string) engine.Report {
 				{Ecosystem: model.EcosystemNPM, Name: "lodash", Version: "4.17.20", Direct: true,
 					PURL: "pkg:npm/lodash@4.17.20"},
 			},
+			Edges: []model.DependencyEdge{{From: "pkg:npm/lodash@4.17.20", To: "pkg:npm/left-pad@1.3.0"}},
 		},
 		Warnings: []string{"sample warning"},
 	}
 	for _, fp := range fingerprints {
+		reachable := true
 		report.Findings = append(report.Findings, model.Finding{
 			Fingerprint:  fp,
 			Source:       model.SourceSCA,
@@ -55,6 +56,8 @@ func sampleReport(target string, fingerprints ...string) engine.Report {
 			ExternalRefs: []string{"CVE-test"},
 			FixVersion:   "4.17.21",
 			ToolVersion:  "osv",
+			Reachability: model.ReachabilitySymbol,
+			Reachable:    &reachable,
 			Package: &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash",
 				Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"},
 			Evidence: map[string]any{"file": "package-lock.json"},
@@ -66,6 +69,7 @@ func sampleReport(target string, fingerprints ...string) engine.Report {
 		BySeverity:   map[string]int{"high": len(report.Findings)},
 		BySource:     map[string]int{"sca": len(report.Findings)},
 		Reachable:    len(report.Findings),
+		Reachability: map[string]int{"symbol": len(report.Findings)},
 		DurationMS:   5,
 	}
 	return report
@@ -93,6 +97,9 @@ func TestSaveScanAndQuery(t *testing.T) {
 	if summaries[0].BySeverity["high"] != 2 {
 		t.Errorf("by severity: %+v", summaries[0].BySeverity)
 	}
+	if summaries[0].Reachability["symbol"] != 2 {
+		t.Errorf("reachability summary: %+v", summaries[0].Reachability)
+	}
 
 	summary, err := st.GetScan(ctx, scanID)
 	if err != nil || summary.ID != scanID {
@@ -106,10 +113,17 @@ func TestSaveScanAndQuery(t *testing.T) {
 	if findings[0].Package == nil || findings[0].Package.PURL != "pkg:npm/lodash@4.17.20" {
 		t.Errorf("package roundtrip: %+v", findings[0].Package)
 	}
+	if findings[0].Reachability != model.ReachabilitySymbol {
+		t.Errorf("reachability roundtrip: %q", findings[0].Reachability)
+	}
 
 	deps, err := st.ScanDependencies(ctx, scanID)
 	if err != nil || len(deps) != 1 || deps[0].Name != "lodash" {
 		t.Fatalf("ScanDependencies: %+v %v", deps, err)
+	}
+	edges, err := st.ScanEdges(ctx, scanID)
+	if err != nil || len(edges) != 1 || edges[0].To != "pkg:npm/left-pad@1.3.0" {
+		t.Fatalf("ScanEdges: %+v %v", edges, err)
 	}
 }
 
@@ -131,7 +145,10 @@ func TestSaveScanConvergesFindings(t *testing.T) {
 		t.Fatalf("findings must be deduplicated by fingerprint, got %d", count)
 	}
 	var linked int
-	if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM scan_findings`).Scan(&linked); err != nil {
+	if err := st.pool.QueryRow(ctx, `
+		SELECT count(*) FROM scan_findings sf
+		JOIN scans s ON s.id = sf.scan_id
+		WHERE s.target = $1`, target).Scan(&linked); err != nil {
 		t.Fatalf("count links: %v", err)
 	}
 	if linked != 4 {

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rastor-sec/engine/internal/config"
 	"github.com/rastor-sec/engine/internal/engine"
@@ -75,15 +76,18 @@ func newTestServer(t *testing.T) (*store.Store, *httptest.Server) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(st.Close)
-	if err := st.Exec(ctx, `TRUNCATE scans, findings, scan_dependencies, scan_findings CASCADE`); err != nil {
-		t.Fatalf("truncate: %v", err)
-	}
+	// Tests use unique targets; do not truncate shared tables, because the API
+	// and store packages run in parallel against the same database.
 
 	cfg := config.Default()
 	cfg.OSVAPIBaseURL = fakeOSV(t).URL
 	cfg.SecretsEnabled = false
 	eng := engine.NewWithCache(cfg, nil)
-	srv := httptest.NewServer(New(st, eng, "test", testToken))
+	srv := httptest.NewServer(New(st, eng, "test", Options{
+		Token:     testToken,
+		ScanRoot:  os.TempDir(),
+		RateLimit: 0,
+	}))
 	t.Cleanup(srv.Close)
 	return st, srv
 }
@@ -139,6 +143,48 @@ func TestAPIRequiresToken(t *testing.T) {
 	resp, _ = doJSON(t, http.MethodGet, srv.URL+"/healthz", nil, "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("health must not require a token: %d", resp.StatusCode)
+	}
+}
+
+func TestAPISecureByDefaultWithoutToken(t *testing.T) {
+	handler := New(nil, nil, "test", Options{ScanRoot: t.TempDir()})
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	resp, _ := doJSON(t, http.MethodGet, srv.URL+"/v1/scans", nil, "")
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("an unconfigured token must fail closed: %d", resp.StatusCode)
+	}
+}
+
+func TestResolveScanPathRejectsEscape(t *testing.T) {
+	root := t.TempDir()
+	inside := filepath.Join(root, "repo")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{scanRoot: root}
+	if _, err := s.resolveScanPath(inside); err != nil {
+		t.Fatalf("inside path rejected: %v", err)
+	}
+	if _, err := s.resolveScanPath(filepath.Join(root, "..", "..")); err == nil {
+		t.Fatal("path outside the scan root must be rejected")
+	}
+}
+
+func TestRateLimiter(t *testing.T) {
+	limiter := newRateLimiter(2)
+	now := time.Now()
+	if !limiter.allow("1.2.3.4", now) || !limiter.allow("1.2.3.4", now) {
+		t.Fatal("the first two requests must pass")
+	}
+	if limiter.allow("1.2.3.4", now) {
+		t.Fatal("the third request in the window must be limited")
+	}
+	if !limiter.allow("5.6.7.8", now) {
+		t.Fatal("another IP must have its own budget")
+	}
+	if !limiter.allow("1.2.3.4", now.Add(time.Minute)) {
+		t.Fatal("the window must reset")
 	}
 }
 

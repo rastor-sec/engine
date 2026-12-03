@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.4.0
+- uses: rastor-sec/engine@v0.5.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -60,7 +60,7 @@ them to the user.
 
 ## Status
 
-Current release: **v0.4.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.5.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -198,16 +198,22 @@ finding). `--compare` and `--baseline` both use the fingerprint-based diff.
 ## HTTP API (stage 6)
 
 The engine can run as a self-hosted service. It requires PostgreSQL and
-self-migrates on startup.
+self-migrates on startup. The API fails closed: a token is mandatory unless
+`RASTOR_API_INSECURE=true` is set for local development.
 
 ```bash
 # Environment
 RASTOR_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
 RASTOR_API_ADDR=:8080
-RASTOR_API_TOKEN=optional-bearer-token
+RASTOR_API_TOKEN=change-me                 # required
+RASTOR_SCAN_ROOT=/srv/repos                # default: current directory
+RASTOR_API_RATE_LIMIT=60                   # requests/minute/IP; 0 disables
 
 rastor serve
 ```
+
+The API only scans paths that resolve inside `RASTOR_SCAN_ROOT` (symlinks
+included), and rate-limits each client IP. `/healthz` is public.
 
 | Method | Path | Description |
 |---|---|---|
@@ -224,8 +230,9 @@ rastor serve
 
 Findings are deduplicated per target by fingerprint (`first_seen_at` /
 `last_seen_at` are maintained), so repeated scans converge instead of
-duplicating rows. When `RASTOR_API_TOKEN` is set, every `/v1` route requires
-`Authorization: Bearer <token>`.
+duplicating rows. The persisted scan keeps the reachability evidence per finding
+and in the summary, plus the SBOM dependency edges, so `/sbom` returns the same
+graph as the CLI. Every `/v1` route requires `Authorization: Bearer <token>`.
 
 ## Usage (current stage)
 

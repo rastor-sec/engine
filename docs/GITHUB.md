@@ -79,8 +79,8 @@ python tools/social.py
 - [ ] Publish the security policy (`SECURITY.md`) and the contributing guide.
 - [ ] Protect `main`: require the CI workflow, no force pushes.
 - [ ] Enable Dependabot alerts and security updates.
-- [ ] Publish the `v0.4.0` release using the text in
-      `docs/release-notes/v0.4.0.md`.
+- [ ] Publish the `v0.5.0` release using the text in
+      `docs/release-notes/v0.5.0.md`.
 - [ ] Verify the release assets (six archives plus `checksums.txt`) and the
       `ghcr.io/rastor-sec/engine` image.
 - [ ] Optionally list the action in the GitHub Marketplace (the manifest already
@@ -88,7 +88,7 @@ python tools/social.py
 
 ## Release title
 
-    v0.4.0 — full Action toolchain: secrets and Go reachability
+    v0.5.0 — hardened API: token, scan root and rate limit
 
 ## Repository name
 

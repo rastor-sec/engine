@@ -26,16 +26,32 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	return store, nil
 }
 
+// migrationLock serializes schema application across processes (tests, API
+// replicas and the CLI can all start against the same database).
+const migrationLock int64 = 0x52415354 // "RAST"
+
 // migrate applies the embedded schema. The schema is idempotent, so the
 // version table only records that it ran. Statements are executed one by one
 // because pgx does not allow multiple commands in a single Exec call.
 func (s *Store) migrate(ctx context.Context) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire migration connection: %w", err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLock); err != nil {
+		return fmt.Errorf("acquire migration lock: %w", err)
+	}
+	defer func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, migrationLock)
+	}()
+
 	for _, statement := range splitStatements(schemaSQL) {
-		if _, err := s.pool.Exec(ctx, statement); err != nil {
+		if _, err := conn.Exec(ctx, statement); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO engine_migrations (version) VALUES (1) ON CONFLICT (version) DO NOTHING`)
+	_, err = conn.Exec(ctx, `INSERT INTO engine_migrations (version) VALUES (1) ON CONFLICT (version) DO NOTHING`)
 	if err != nil {
 		return fmt.Errorf("record migration: %w", err)
 	}

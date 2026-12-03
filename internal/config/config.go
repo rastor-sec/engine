@@ -46,6 +46,15 @@ type Config struct {
 	APIAddr string
 	// APIToken, when set, is required as a bearer token for the API.
 	APIToken string
+	// APIInsecure allows the API to start without a token. It is intended for
+	// local development only.
+	APIInsecure bool
+	// APIScanRoot is the directory tree the API may scan. Requests outside it
+	// are rejected.
+	APIScanRoot string
+	// APIRateLimit is the maximum requests per minute per client IP; zero
+	// disables the limiter.
+	APIRateLimit int
 
 	// ThreatIntelEnabled toggles EPSS/KEV enrichment.
 	ThreatIntelEnabled bool
@@ -79,9 +88,12 @@ func Default() Config {
 		MaxFileBytes:   20 << 20, // 20 MiB
 		MaxSourceFiles: 5000,
 
-		DatabaseURL: "postgres://appsu@localhost:5432/appsec_engine?sslmode=disable",
-		APIAddr:     ":8080",
-		APIToken:    "",
+		DatabaseURL:  "postgres://appsu@localhost:5432/appsec_engine?sslmode=disable",
+		APIAddr:      ":8080",
+		APIToken:     "",
+		APIInsecure:  false,
+		APIScanRoot:  ".",
+		APIRateLimit: 60,
 
 		ThreatIntelEnabled: true,
 		EPSSAPIBaseURL:     "https://api.first.org/data/v1",
@@ -130,6 +142,13 @@ func LoadFrom(getenv func(string) string) Config {
 	if v := getenv("RASTOR_API_TOKEN"); v != "" {
 		cfg.APIToken = v
 	}
+	if v := getenv("RASTOR_API_INSECURE"); v != "" {
+		cfg.APIInsecure = v != "false"
+	}
+	if v := getenv("RASTOR_SCAN_ROOT"); v != "" {
+		cfg.APIScanRoot = v
+	}
+	cfg.APIRateLimit = nonNegativeInt(getenv("RASTOR_API_RATE_LIMIT"), cfg.APIRateLimit)
 	if v := getenv("THREAT_INTEL_ENABLED"); v != "" {
 		cfg.ThreatIntelEnabled = v != "false"
 	}
@@ -168,6 +187,17 @@ func duration(raw string, def time.Duration) time.Duration {
 func positiveInt(raw string, def int) int {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n <= 0 {
+		return def
+	}
+	return n
+}
+
+func nonNegativeInt(raw string, def int) int {
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
 		return def
 	}
 	return n
