@@ -89,6 +89,7 @@ func runScan(ctx context.Context, args []string) error {
 	noSecrets := fs.Bool("no-secrets", false, "disable secret scanning with Gitleaks")
 	noThreatIntel := fs.Bool("no-threat-intel", false, "disable EPSS/KEV enrichment")
 	noGovulncheck := fs.Bool("no-govulncheck", false, "disable govulncheck symbol reachability")
+	noJSSymbols := fs.Bool("no-js-symbols", false, "disable JS/TS symbol usage analysis")
 	compare := fs.String("compare", "", "previous JSON report to diff against")
 	baseline := fs.String("baseline", "", "previous JSON report; gate only on findings new since it")
 	policyPath := fs.String("policy", "", "policy file (.appsec.yml); exits 1 when the gate fails")
@@ -100,7 +101,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--no-js-symbols] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -119,6 +120,9 @@ func runScan(ctx context.Context, args []string) error {
 	}
 	if *noGovulncheck {
 		cfg.GovulncheckEnabled = false
+	}
+	if *noJSSymbols {
+		cfg.JSSymbolsEnabled = false
 	}
 
 	var artifact []byte

@@ -60,6 +60,8 @@ type Config struct {
 	GovulncheckEnabled bool
 	// GovulncheckPath is the govulncheck binary.
 	GovulncheckPath string
+	// JSSymbolsEnabled toggles JS/TS symbol usage analysis.
+	JSSymbolsEnabled bool
 }
 
 // Default returns the default configuration.
@@ -88,6 +90,8 @@ func Default() Config {
 
 		GovulncheckEnabled: true,
 		GovulncheckPath:    "govulncheck",
+
+		JSSymbolsEnabled: true,
 	}
 }
 
@@ -136,6 +140,9 @@ func LoadFrom(getenv func(string) string) Config {
 	}
 	if v := getenv("GOVULNCHECK_PATH"); v != "" {
 		cfg.GovulncheckPath = v
+	}
+	if v := getenv("JS_SYMBOLS_ENABLED"); v != "" {
+		cfg.JSSymbolsEnabled = v != "false"
 	}
 	return cfg
 }

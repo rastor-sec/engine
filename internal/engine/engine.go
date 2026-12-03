@@ -16,6 +16,7 @@ import (
 
 	"github.com/appsecuy/engine/internal/config"
 	"github.com/appsecuy/engine/internal/govulncheck"
+	"github.com/appsecuy/engine/internal/jssymbols"
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/osv"
@@ -79,6 +80,7 @@ type Engine struct {
 	reach   *reachability.Analyzer
 	threat  *threatintel.Enricher
 	vc      *govulncheck.Scanner
+	js      *jssymbols.Analyzer
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
@@ -96,6 +98,7 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 		secrets: secrets.New(cfg.GitleaksPath, cfg.ToolTimeout),
 		reach:   reachability.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
 		vc:      govulncheck.New(cfg.GovulncheckPath, cfg.ToolTimeout),
+		js:      jssymbols.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
 	}
 	// Scanned sources may be read-only: reports go to the engine work dir.
 	engine.secrets.WorkDir = cfg.WorkDir + "/gitleaks"
@@ -142,10 +145,12 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		secretSet    []model.Finding
 		reachable    map[string]*bool
 		symbolHits   []govulncheck.Finding
+		jsUsages     map[string]*jssymbols.Usage
 		osvErr       error
 		secretsErr   error
 		reachableErr error
 		symbolErr    error
+		jsErr        error
 		mu           sync.Mutex
 	)
 	progress("sca", "querying OSV")
@@ -197,6 +202,19 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		}()
 	} else if e.cfg.GovulncheckEnabled && goModulePresent(opts.Path) {
 		warnings = append(warnings, fmt.Sprintf("symbol reachability skipped: govulncheck binary not found at %q", e.cfg.GovulncheckPath))
+	}
+
+	// JS/TS symbol usage: which packages and symbols the project references.
+	if e.cfg.JSSymbolsEnabled {
+		progress("jssymbols", "extracting JS/TS symbols")
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			u, err := e.js.Analyze(opts.Path, opts.Excludes)
+			mu.Lock()
+			jsUsages, jsErr = u, err
+			mu.Unlock()
+		}()
 	}
 	wg.Wait()
 
@@ -251,6 +269,17 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		} else {
 			matched := applySymbolReachability(findings, symbolHits, directByPURL)
 			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed at symbol level", len(symbolHits), matched))
+		}
+	}
+
+	// JS/TS usage evidence: record which symbols of each npm package are used.
+	symbolFindings := 0
+	if e.cfg.JSSymbolsEnabled {
+		if jsErr != nil {
+			warnings = append(warnings, fmt.Sprintf("JS/TS symbol analysis unavailable: %v", jsErr))
+		} else {
+			symbolFindings = applyJSSymbols(findings, jsUsages, directByPURL)
+			progress("jssymbols", fmt.Sprintf("%d packages imported, %d findings refined", len(jsUsages), symbolFindings))
 		}
 	}
 
