@@ -287,6 +287,50 @@ func TestAnalyzeEndToEnd(t *testing.T) {
 	}
 }
 
+func TestAnalyzePrefersGoModOverGoSum(t *testing.T) {
+	root := t.TempDir()
+	writeFile := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("go.mod", `module example/app
+
+go 1.27
+
+require gopkg.in/yaml.v3 v3.0.1
+`)
+	// go.sum keeps checksums for every version in the module graph, including
+	// older pseudo-versions that must not be inventoried.
+	writeFile("go.sum", `gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c h1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=
+gopkg.in/yaml.v3 v3.0.1 h1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=
+`)
+
+	inventory, warnings, err := Analyze(root, nil, 1<<20)
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings: %+v", warnings)
+	}
+	byName := depNames(inventory.Dependencies)
+	dep, ok := byName["gopkg.in/yaml.v3"]
+	if !ok {
+		t.Fatalf("yaml.v3 missing: %+v", inventory.Dependencies)
+	}
+	if dep.Version != "v3.0.1" {
+		t.Fatalf("selected version must come from go.mod, got %q", dep.Version)
+	}
+	if len(inventory.Dependencies) != 1 {
+		t.Fatalf("go.sum must not add dependencies when go.mod exists: %+v", inventory.Dependencies)
+	}
+}
+
 func TestParseGoModSkipsComments(t *testing.T) {
 	data := []byte(`module example.com/app
 

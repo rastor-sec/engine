@@ -59,20 +59,26 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 
 	// Direct dependency names per directory, used to classify npm resolutions.
 	directByDir := make(map[string]map[string]bool)
+	// Directories with a go.mod: their go.sum is a checksum log for the whole
+	// module graph, including versions that are not selected, so it must not be
+	// used as an inventory source there.
+	goModDirs := make(map[string]bool)
 	for _, source := range sources {
-		if source.Kind != KindPackageJSON {
-			continue
+		switch source.Kind {
+		case KindGoMod:
+			goModDirs[filepath.Dir(source.Path)] = true
+		case KindPackageJSON:
+			data, ok := contents[source.Path]
+			if !ok {
+				continue
+			}
+			names, err := parsePackageJSON(data)
+			if err != nil {
+				warnings = append(warnings, Warning{Path: source.Path, Err: err.Error()})
+				continue
+			}
+			directByDir[filepath.Dir(source.Path)] = names
 		}
-		data, ok := contents[source.Path]
-		if !ok {
-			continue
-		}
-		names, err := parsePackageJSON(data)
-		if err != nil {
-			warnings = append(warnings, Warning{Path: source.Path, Err: err.Error()})
-			continue
-		}
-		directByDir[filepath.Dir(source.Path)] = names
 	}
 
 	var all []model.Dependency
@@ -80,6 +86,9 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 	for _, source := range sources {
 		if source.Kind == KindPackageJSON {
 			continue // only used to classify direct dependencies
+		}
+		if source.Kind == KindGoSum && goModDirs[filepath.Dir(source.Path)] {
+			continue // go.mod is authoritative for resolved versions
 		}
 		data, ok := contents[source.Path]
 		if !ok {
