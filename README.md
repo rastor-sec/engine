@@ -1,40 +1,56 @@
 # Rastro
 
-[![CI](https://github.com/rastro/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rastro/engine/actions/workflows/ci.yml)
-[![Release](https://github.com/rastro/engine/actions/workflows/release.yml/badge.svg)](https://github.com/rastro/engine/actions/workflows/release.yml)
+[![CI](https://github.com/rastro-sec/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rastro-sec/engine/actions/workflows/ci.yml)
+[![Release](https://github.com/rastro-sec/engine/actions/workflows/release.yml/badge.svg)](https://github.com/rastro-sec/engine/actions/workflows/release.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/rastro-sec/engine)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A real, self-contained **software supply-chain analysis engine** for repositories
-in npm, pnpm, yarn, Go and PyPI projects.
+**The safe path through your supply chain.**
 
-`rastro` inventories the dependencies of a repository, matches them against
-the OSV vulnerability database, computes real CVSS v3.1 base scores, estimates
-whether vulnerable code is actually reachable (symbol-level for Go and JS/TS),
-enriches findings with EPSS and CISA KEV, and produces standard artifacts (JSON
-reports, SARIF 2.1.0, CycloneDX 1.5 SBOMs). It runs as a CLI, as a local HTTP
-service backed by PostgreSQL, and as a GitHub Action.
+Rastro is a self-contained software supply-chain analysis engine for npm, pnpm,
+yarn, Go and PyPI projects. It finds the vulnerabilities that actually matter:
+it matches dependencies against OSV with real CVSS v3.1 scores, proves whether
+vulnerable code is reachable at symbol level (Go and JS/TS), enriches findings
+with EPSS and CISA KEV, and turns all of it into standard artifacts — JSON,
+SARIF 2.1.0 and CycloneDX 1.5 SBOMs with a real dependency graph.
 
-## Install
+## Why Rastro
 
-Prebuilt binaries are published on the releases page (Linux, macOS and Windows;
-amd64 and arm64), together with checksums.
+- **Symbol-level reachability, not just imports.** A lodash CVE that only
+  affects `_.template` is reachable when you call `template` (priority 100) and
+  not when you only use `_.get` (priority 66). Same lockfile, different risk.
+- **Prioritization security teams recognize.** CVSS v3.1, FIRST EPSS and the
+  CISA KEV catalog are combined with directness and reachability into a 0–100
+  priority.
+- **A gate, not a report.** `.rastro.yml` policies, fingerprint suppressions
+  with an expiry date, and baseline mode that gates only on findings introduced
+  by the change. Exit code 1 when the policy blocks the scan.
+- **Auditable by design.** Only package coordinates and CVE identifiers leave
+  the machine. Secret values are never stored: findings keep the rule, file and
+  line. The engine is MIT licensed and every claim above has a test.
+
+## Quick start
 
 ```bash
-# From source
-go install github.com/rastro/engine/cmd/rastro@latest
+# CLI
+go install github.com/rastro-sec/engine/cmd/rastro@latest
+rastro scan --path . --format json --out report.json
 
 # Docker
-docker run --rm -v "$PWD:/src" ghcr.io/rastro/engine:latest scan --path /src
+docker run --rm -v "$PWD:/src" ghcr.io/rastro-sec/engine:latest scan --path /src
+```
+
+```yaml
+# GitHub Action
+- uses: rastro-sec/engine@v0.1.0
+  with:
+    policy: .rastro.yml
+    upload-sarif: 'true'
 ```
 
 Optional tools: `gitleaks` for secrets scanning and `govulncheck` for Go
 symbol-level reachability. Both are detected automatically; when missing, the
 scan continues with an explicit warning.
-
-```bash
-rastro scan --path . --format json --out report.json
-rastro scan --path . --policy .rastro.yml --baseline main-report.json
-```
 
 
 ## Status
