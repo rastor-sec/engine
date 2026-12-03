@@ -26,16 +26,25 @@ func DiffReports(previous, current Report) Diff {
 	for _, f := range current.Findings {
 		curr[f.Fingerprint] = true
 	}
-	var diff Diff
-	for fp := range curr {
-		if prev[fp] {
+	return DiffFromSets(prev, curr)
+}
+
+// DiffFromSets computes a diff from two fingerprint sets.
+func DiffFromSets(previous, current map[string]bool) Diff {
+	diff := Diff{
+		New:        []string{},
+		Resolved:   []string{},
+		Persistent: []string{},
+	}
+	for fp := range current {
+		if previous[fp] {
 			diff.Persistent = append(diff.Persistent, fp)
 		} else {
 			diff.New = append(diff.New, fp)
 		}
 	}
-	for fp := range prev {
-		if !curr[fp] {
+	for fp := range previous {
+		if !current[fp] {
 			diff.Resolved = append(diff.Resolved, fp)
 		}
 	}

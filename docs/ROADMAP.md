@@ -53,7 +53,12 @@ independently.
   compares against a previous JSON report with `--compare`.
 - SARIF 2.1.0 output with levels, fingerprints, locations and properties.
 
-## Stage 6 — Persistence and API
+## Stage 6 — Persistence and API (done)
 
-- PostgreSQL schema, repository layer, migrations.
-- HTTP API for scans, findings, inventories and diffs.
+- PostgreSQL schema (scans, inventories, findings, scan findings) applied by the
+  embedded migrator on startup.
+- Findings deduplicated per target by fingerprint; first/last-seen timestamps
+  are maintained across scans.
+- HTTP API: scans (create/list/get), findings, dependencies, SBOM, SARIF and
+  diffs between stored scans; optional bearer-token authentication.
+- Integration tests against a real PostgreSQL instance.

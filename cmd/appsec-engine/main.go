@@ -4,18 +4,23 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"sort"
 	"syscall"
+	"time"
 
+	"github.com/appsecuy/engine/internal/api"
 	"github.com/appsecuy/engine/internal/config"
 	"github.com/appsecuy/engine/internal/engine"
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/report"
+	"github.com/appsecuy/engine/internal/store"
 )
 
 // version is the engine version, injectable at build time with -ldflags.
@@ -39,6 +44,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
+	case "serve":
+		if err := runServe(ctx, args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 	case "help", "--help", "-h":
 		printUsage()
 	default:
@@ -52,11 +62,12 @@ func printUsage() {
 	fmt.Fprint(os.Stderr, `appsec-engine — software supply-chain analysis engine
 
 Usage:
-  appsec-engine scan      Analyze a repository (inventory + vulnerabilities)
+  appsec-engine scan      Analyze a repository (inventory + vulnerabilities + secrets)
+  appsec-engine serve     Run the HTTP API (requires PostgreSQL)
   appsec-engine version   Print the engine version
   appsec-engine help      Show this help
 
-Run "appsec-engine scan --help" for scan options.
+Run "appsec-engine scan --help" or "appsec-engine serve --help" for options.
 `)
 }
 
@@ -209,4 +220,51 @@ func readReport(path string) (engine.Report, error) {
 		return engine.Report{}, fmt.Errorf("invalid report: %w", err)
 	}
 	return report, nil
+}
+
+// runServe starts the HTTP API backed by PostgreSQL.
+func runServe(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", "", "listen address (default ENGINE_API_ADDR)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine serve [--addr :8080]")
+		fmt.Fprintln(os.Stderr, "Environment: ENGINE_DATABASE_URL, ENGINE_API_ADDR, ENGINE_API_TOKEN")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg := config.Load()
+	if *addr == "" {
+		*addr = cfg.APIAddr
+	}
+	st, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("storage: %w", err)
+	}
+	defer st.Close()
+
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           api.New(st, engine.New(cfg), version, cfg.APIToken),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		// WriteTimeout is deliberately unset: scans run synchronously and can
+		// take minutes.
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+	fmt.Fprintf(os.Stderr, "appsec-engine %s listening on %s\n", version, *addr)
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
 }

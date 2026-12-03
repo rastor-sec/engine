@@ -38,6 +38,13 @@ type Config struct {
 	// MaxSourceFiles bounds the number of source files inspected by the
 	// reachability analyzer.
 	MaxSourceFiles int
+
+	// DatabaseURL is the PostgreSQL connection string for persistence.
+	DatabaseURL string
+	// APIAddr is the listen address for the HTTP API.
+	APIAddr string
+	// APIToken, when set, is required as a bearer token for the API.
+	APIToken string
 }
 
 // Default returns the default configuration.
@@ -54,6 +61,10 @@ func Default() Config {
 		WorkDir:        "./.engine-work",
 		MaxFileBytes:   20 << 20, // 20 MiB
 		MaxSourceFiles: 5000,
+
+		DatabaseURL: "postgres://appsu@localhost:5432/appsec_engine?sslmode=disable",
+		APIAddr:     ":8080",
+		APIToken:    "",
 	}
 }
 
@@ -83,6 +94,13 @@ func LoadFrom(getenv func(string) string) Config {
 	}
 	cfg.MaxFileBytes = positiveInt64(getenv("MAX_FILE_BYTES"), cfg.MaxFileBytes)
 	cfg.MaxSourceFiles = positiveInt(getenv("MAX_SOURCE_FILES"), cfg.MaxSourceFiles)
+	if v := getenv("ENGINE_DATABASE_URL"); v != "" {
+		cfg.DatabaseURL = v
+	}
+	if v := getenv("ENGINE_API_ADDR"); v != "" {
+		cfg.APIAddr = v
+	}
+	cfg.APIToken = getenv("ENGINE_API_TOKEN")
 	return cfg
 }
 

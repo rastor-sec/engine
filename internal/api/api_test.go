@@ -1,0 +1,239 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/appsecuy/engine/internal/config"
+	"github.com/appsecuy/engine/internal/engine"
+	"github.com/appsecuy/engine/internal/store"
+)
+
+const testToken = "test-token"
+
+// fakeOSV answers the two-step OSV protocol for lodash 4.17.20.
+func fakeOSV(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Queries []struct {
+				Package struct {
+					Name string `json:"name"`
+				} `json:"package"`
+				Version string `json:"version"`
+			} `json:"queries"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		results := make([]map[string]any, 0, len(req.Queries))
+		for _, q := range req.Queries {
+			var vulns []map[string]any
+			if q.Package.Name == "lodash" && q.Version == "4.17.20" {
+				vulns = []map[string]any{{"id": "GHSA-test", "modified": "2026-01-01T00:00:00Z"}}
+			}
+			results = append(results, map[string]any{"vulns": vulns})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+	})
+	mux.HandleFunc("GET /v1/vulns/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":      "GHSA-test",
+			"aliases": []string{"CVE-2021-0001"},
+			"summary": "Test vulnerability in lodash",
+			"severity": []map[string]any{{
+				"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+			}},
+			"affected": []map[string]any{{"ranges": []map[string]any{{
+				"events": []map[string]any{{"introduced": "0"}, {"fixed": "4.17.21"}},
+			}}}},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func newTestServer(t *testing.T) (*store.Store, *httptest.Server) {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(st.Close)
+	if err := st.Exec(ctx, `TRUNCATE scans, findings, scan_dependencies, scan_findings CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	cfg := config.Default()
+	cfg.OSVAPIBaseURL = fakeOSV(t).URL
+	cfg.SecretsEnabled = false
+	eng := engine.NewWithCache(cfg, nil)
+	srv := httptest.NewServer(New(st, eng, "test", testToken))
+	t.Cleanup(srv.Close)
+	return st, srv
+}
+
+// repoFixture writes a minimal npm project with a vulnerable lodash.
+func repoFixture(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	write("package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	return root
+}
+
+func doJSON(t *testing.T, method, url string, body any, token string) (*http.Response, []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, err := http.NewRequest(method, url, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return resp, data
+}
+
+func TestAPIRequiresToken(t *testing.T) {
+	_, srv := newTestServer(t)
+	resp, _ := doJSON(t, http.MethodGet, srv.URL+"/v1/scans", nil, "")
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("missing token must be rejected: %d", resp.StatusCode)
+	}
+	resp, _ = doJSON(t, http.MethodGet, srv.URL+"/healthz", nil, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("health must not require a token: %d", resp.StatusCode)
+	}
+}
+
+func TestAPIEndToEnd(t *testing.T) {
+	_, srv := newTestServer(t)
+	root := repoFixture(t)
+
+	// Scan and persist.
+	resp, data := doJSON(t, http.MethodPost, srv.URL+"/v1/scans", map[string]string{"path": root}, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create scan: %d %s", resp.StatusCode, data)
+	}
+	var created struct {
+		ScanID string `json:"scan_id"`
+		Stats  struct {
+			Findings int `json:"findings"`
+		} `json:"stats"`
+	}
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if created.ScanID == "" || created.Stats.Findings != 1 {
+		t.Fatalf("created: %s", data)
+	}
+
+	// List and fetch the scan.
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans?target="+url.QueryEscape(root), nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte(created.ScanID)) {
+		t.Fatalf("list scans: %d %s", resp.StatusCode, data)
+	}
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID, nil, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get scan: %d %s", resp.StatusCode, data)
+	}
+	var fetched struct {
+		ID     string `json:"id"`
+		Target string `json:"target"`
+	}
+	if err := json.Unmarshal(data, &fetched); err != nil || fetched.Target != root {
+		t.Fatalf("get scan payload: %v %s", err, data)
+	}
+
+	// Findings and dependencies.
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/findings", nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("CVE-2021-0001")) {
+		t.Fatalf("scan findings: %d %s", resp.StatusCode, data)
+	}
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/dependencies", nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("lodash")) {
+		t.Fatalf("scan dependencies: %d %s", resp.StatusCode, data)
+	}
+
+	// SBOM and SARIF.
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/sbom", nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("CycloneDX")) {
+		t.Fatalf("sbom: %d %s", resp.StatusCode, data)
+	}
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/sarif", nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("2.1.0")) {
+		t.Fatalf("sarif: %d %s", resp.StatusCode, data)
+	}
+
+	// Second scan after "fixing" lodash: diff should report the resolution.
+	if err := os.WriteFile(filepath.Join(root, "package-lock.json"),
+		[]byte(`{"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": "4.17.21"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, data = doJSON(t, http.MethodPost, srv.URL+"/v1/scans", map[string]string{"path": root}, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("second scan: %d %s", resp.StatusCode, data)
+	}
+	var second struct {
+		ScanID string `json:"scan_id"`
+	}
+	_ = json.Unmarshal(data, &second)
+
+	resp, data = doJSON(t, http.MethodGet,
+		srv.URL+"/v1/scans/"+second.ScanID+"/diff?against="+created.ScanID, nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte(`"resolved":[`)) {
+		t.Fatalf("diff: %d %s", resp.StatusCode, data)
+	}
+
+	// Stored findings by target.
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/findings?target="+url.QueryEscape(root), nil, testToken)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("CVE-2021-0001")) {
+		t.Fatalf("findings: %d %s", resp.StatusCode, data)
+	}
+
+	// Validation errors.
+	resp, _ = doJSON(t, http.MethodPost, srv.URL+"/v1/scans", map[string]string{"path": "does-not-exist"}, testToken)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid path must be 400: %d", resp.StatusCode)
+	}
+	resp, _ = doJSON(t, http.MethodGet, srv.URL+"/v1/findings", nil, testToken)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("missing target must be 400: %d", resp.StatusCode)
+	}
+}

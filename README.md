@@ -21,7 +21,39 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 3 | Secrets scanning (Gitleaks) with redaction and rule metadata | done |
 | 4 | Reachability analysis for vulnerable packages | done |
 | 5 | Engine orchestration: parallel scanners, progress events, diffs | done |
-| 6 | Persistence (PostgreSQL) and HTTP API | planned |
+| 6 | Persistence (PostgreSQL) and HTTP API | done |
+
+## HTTP API (stage 6)
+
+The engine can run as a self-hosted service. It requires PostgreSQL and
+self-migrates on startup.
+
+```bash
+# Environment
+ENGINE_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
+ENGINE_API_ADDR=:8080
+ENGINE_API_TOKEN=optional-bearer-token
+
+appsec-engine serve
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/healthz` | Liveness probe |
+| POST | `/v1/scans` | Run a scan synchronously (`{"path": "...", "excludes": [...]}`) and persist it |
+| GET | `/v1/scans?target=&limit=` | List stored scans |
+| GET | `/v1/scans/{id}` | Scan summary |
+| GET | `/v1/scans/{id}/findings` | Findings captured by the scan |
+| GET | `/v1/scans/{id}/dependencies` | Inventory captured by the scan |
+| GET | `/v1/scans/{id}/sbom` | CycloneDX 1.5 SBOM of the scan |
+| GET | `/v1/scans/{id}/sarif` | SARIF 2.1.0 report of the scan |
+| GET | `/v1/scans/{id}/diff?against={id}` | New / resolved / persistent findings between two scans |
+| GET | `/v1/findings?target=&severity=&source=` | Stored findings for a target |
+
+Findings are deduplicated per target by fingerprint (`first_seen_at` /
+`last_seen_at` are maintained), so repeated scans converge instead of
+duplicating rows. When `ENGINE_API_TOKEN` is set, every `/v1` route requires
+`Authorization: Bearer <token>`.
 
 ## Usage (current stage)
 

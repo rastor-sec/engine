@@ -14,6 +14,7 @@ coverage.out
 # Local configuration
 .env
 *.local
+.engine-work/
 
 # OS
 .DS_Store
