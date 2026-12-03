@@ -26,7 +26,7 @@ import (
 )
 
 // version is the engine version, injectable at build time with -ldflags.
-var version = "0.3.0"
+var version = "0.4.0"
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")

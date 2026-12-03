@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.3.0
+- uses: rastor-sec/engine@v0.4.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -53,12 +53,14 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 Optional tools: `gitleaks` for secrets scanning and `govulncheck` for Go
 symbol-level reachability. Both are detected automatically; when missing, the
-scan continues with an explicit warning.
+scan continues with an explicit warning. The GitHub Action installs pinned
+versions of both by default (`install-tools: 'false'` opts out); the CLI leaves
+them to the user.
 
 
 ## Status
 
-Current release: **v0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.4.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.

@@ -1,5 +1,5 @@
 name: 'Rastor scan'
-description: 'Supply-chain scan with Rastor: dependencies, optional secrets and reachability, policy gate and SARIF upload'
+description: 'Supply-chain scan with Rastor: dependencies, secrets and Go reachability, policy gate and SARIF upload'
 author: 'Rastor'
 branding:
   icon: 'shield'
@@ -27,13 +27,25 @@ inputs:
     required: false
     default: 'true'
   version:
-    description: 'rastor release to install (tag, for example v0.3.0) or "latest"'
+    description: 'rastor release to install (tag, for example v0.4.0) or "latest"'
     required: false
     default: 'latest'
   exclude:
     description: 'Comma-separated relative path prefixes to exclude'
     required: false
     default: ''
+  install-tools:
+    description: 'Install pinned Gitleaks and govulncheck for secrets and Go symbol reachability'
+    required: false
+    default: 'true'
+  gitleaks-version:
+    description: 'Gitleaks version to install when install-tools is true'
+    required: false
+    default: 'v8.30.1'
+  govulncheck-version:
+    description: 'govulncheck version to install when install-tools is true'
+    required: false
+    default: 'v1.10.0'
 
 outputs:
   sarif-file:
@@ -81,6 +93,27 @@ runs:
         echo "Installing $url"
         curl -sSfL "$url" | tar -xz -C "$install_dir"
         echo "$install_dir" >> "$GITHUB_PATH"
+
+    - name: Set up Go for analysis tools
+      if: ${{ inputs.install-tools == 'true' }}
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.27.x'
+        cache: false
+
+    - name: Install analysis tools
+      if: ${{ inputs.install-tools == 'true' }}
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ inputs.gitleaks-version }}
+        GOVULNCHECK_VERSION: ${{ inputs.govulncheck-version }}
+      run: |
+        set -euo pipefail
+        tool_dir="$RUNNER_TEMP/rastor-tools"
+        mkdir -p "$tool_dir"
+        GOBIN="$tool_dir" go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+        GOBIN="$tool_dir" go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+        echo "$tool_dir" >> "$GITHUB_PATH"
 
     - name: Scan
       shell: bash

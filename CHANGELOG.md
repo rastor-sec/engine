@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- The GitHub Action installs pinned Gitleaks v8.30.1 and govulncheck v1.10.0
+  through `go install` with Go 1.27, so secrets and Go symbol reachability work
+  out of the box. The Go checksum database verifies the modules.
+
+### Changed
+
+- `install-tools: 'true'` is the Action default; set it to `'false'` for an
+  SCA-only job.
+- The Action accepts `gitleaks-version` and `govulncheck-version` for pinning.
+- The Docker image remains SCA-only; it does not bundle the external tools.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
@@ -107,6 +122,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.4.0]: https://github.com/rastor-sec/engine/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rastor-sec/engine/releases/tag/v0.3.0
 [0.2.1]: https://github.com/rastor-sec/engine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rastor-sec/engine/releases/tag/v0.2.0
