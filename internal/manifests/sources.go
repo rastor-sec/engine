@@ -43,15 +43,15 @@ var ignoredDirs = map[string]bool{
 	"__pycache__":  true,
 	".engine-work": true,
 	// Local tool caches (Go modules/builds, package managers).
-	".gomodcache":  true,
-	".gocache":     true,
-	".gopath":      true,
-	".npm-cache":   true,
-	".pnpm-store":  true,
-	".pnpm-state":  true,
+	".gomodcache":   true,
+	".gocache":      true,
+	".gopath":       true,
+	".npm-cache":    true,
+	".pnpm-store":   true,
+	".pnpm-state":   true,
 	".localappdata": true,
-	".userprofile": true,
-	".tmp":         true,
+	".userprofile":  true,
+	".tmp":          true,
 }
 
 // Discover walks root and returns the supported manifests, sorted by path.

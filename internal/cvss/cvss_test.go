@@ -33,9 +33,9 @@ func TestBaseScoreKnownVectors(t *testing.T) {
 
 func TestParseRejectsInvalid(t *testing.T) {
 	invalid := []string{
-		"AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",     // missing prefix
+		"AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",          // missing prefix
 		"CVSS:3.1/AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", // bad AV
-		"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H", // missing metrics
+		"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H",         // missing metrics
 		"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
 	}
 	for _, raw := range invalid {

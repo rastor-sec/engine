@@ -1,0 +1,11 @@
+.git
+.github
+bin
+.engine-work
+.gocache
+.gomodcache
+.gopath
+coverage.out
+examples
+docs
+*.json

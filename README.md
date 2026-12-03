@@ -1,12 +1,41 @@
 # appsec-engine
 
-A real, self-contained **software supply-chain analysis engine** for Go projects.
+[![CI](https://github.com/appsecuy/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/appsecuy/engine/actions/workflows/ci.yml)
+[![Release](https://github.com/appsecuy/engine/actions/workflows/release.yml/badge.svg)](https://github.com/appsecuy/engine/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A real, self-contained **software supply-chain analysis engine** for repositories
+in npm, pnpm, yarn, Go and PyPI projects.
 
 `appsec-engine` inventories the dependencies of a repository, matches them against
 the OSV vulnerability database, computes real CVSS v3.1 base scores, estimates
-whether vulnerable packages are actually reachable, and produces standard
-artifacts (JSON reports and CycloneDX SBOMs). It is designed to run as a
-library, a CLI, and — in later stages — a worker behind a queue.
+whether vulnerable code is actually reachable (symbol-level for Go and JS/TS),
+enriches findings with EPSS and CISA KEV, and produces standard artifacts (JSON
+reports, SARIF 2.1.0, CycloneDX 1.5 SBOMs). It runs as a CLI, as a local HTTP
+service backed by PostgreSQL, and as a GitHub Action.
+
+## Install
+
+Prebuilt binaries are published on the releases page (Linux, macOS and Windows;
+amd64 and arm64), together with checksums.
+
+```bash
+# From source
+go install github.com/appsecuy/engine/cmd/appsec-engine@latest
+
+# Docker
+docker run --rm -v "$PWD:/src" ghcr.io/appsecuy/appsec-engine:latest scan --path /src
+```
+
+Optional tools: `gitleaks` for secrets scanning and `govulncheck` for Go
+symbol-level reachability. Both are detected automatically; when missing, the
+scan continues with an explicit warning.
+
+```bash
+appsec-engine scan --path . --format json --out report.json
+appsec-engine scan --path . --policy .appsec.yml --baseline main-report.json
+```
+
 
 ## Status
 
@@ -28,6 +57,9 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 10 | govulncheck symbol-level reachability for Go | done |
 | 11 | JS/TS symbol usage extraction | done |
 | 12 | JS/TS symbol-level reachability (curated dataset) | done |
+| 13 | Project infrastructure: license, CI, releases, Docker | done |
+| 14 | GitHub Action and CI integration | planned |
+| 15 | Quality: CLI tests, fuzz targets, lockfile corpus | planned |
 
 ## JS/TS symbol-level reachability (stages 11-12)
 

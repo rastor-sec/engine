@@ -52,12 +52,12 @@ type sarifLocation struct {
 }
 
 type sarifResult struct {
-	RuleID       string         `json:"ruleId"`
-	Level        string         `json:"level"`
-	Message      sarifMessage   `json:"message"`
+	RuleID       string            `json:"ruleId"`
+	Level        string            `json:"level"`
+	Message      sarifMessage      `json:"message"`
 	Fingerprints map[string]string `json:"fingerprints"`
-	Locations    []sarifLocation `json:"locations,omitempty"`
-	Properties   map[string]any `json:"properties,omitempty"`
+	Locations    []sarifLocation   `json:"locations,omitempty"`
+	Properties   map[string]any    `json:"properties,omitempty"`
 }
 
 // SARIF renders findings as a SARIF 2.1.0 log.

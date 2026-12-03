@@ -46,15 +46,15 @@ func sampleReport(target string, fingerprints ...string) engine.Report {
 	}
 	for _, fp := range fingerprints {
 		report.Findings = append(report.Findings, model.Finding{
-			Fingerprint: fp,
-			Source:      model.SourceSCA,
-			Type:        model.TypeVulnerableDependency,
-			Title:       "CVE-test in lodash",
-			Severity:    model.SeverityHigh,
-			Priority:    88,
+			Fingerprint:  fp,
+			Source:       model.SourceSCA,
+			Type:         model.TypeVulnerableDependency,
+			Title:        "CVE-test in lodash",
+			Severity:     model.SeverityHigh,
+			Priority:     88,
 			ExternalRefs: []string{"CVE-test"},
-			FixVersion:  "4.17.21",
-			ToolVersion: "osv",
+			FixVersion:   "4.17.21",
+			ToolVersion:  "osv",
 			Package: &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash",
 				Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"},
 			Evidence: map[string]any{"file": "package-lock.json"},

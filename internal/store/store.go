@@ -16,17 +16,17 @@ import (
 
 // ScanSummary is a persisted scan without its artifact payloads.
 type ScanSummary struct {
-	ID           uuid.UUID        `json:"id"`
-	Target       string           `json:"target"`
-	CreatedAt    time.Time        `json:"created_at"`
-	DurationMS   int64            `json:"duration_ms"`
-	Dependencies int              `json:"dependencies"`
-	Findings     int              `json:"findings"`
-	Reachable    int              `json:"reachable"`
-	BySeverity   map[string]int   `json:"by_severity"`
-	BySource     map[string]int   `json:"by_source"`
-	Warnings     []string         `json:"warnings"`
-	EngineVersion string          `json:"engine_version"`
+	ID            uuid.UUID      `json:"id"`
+	Target        string         `json:"target"`
+	CreatedAt     time.Time      `json:"created_at"`
+	DurationMS    int64          `json:"duration_ms"`
+	Dependencies  int            `json:"dependencies"`
+	Findings      int            `json:"findings"`
+	Reachable     int            `json:"reachable"`
+	BySeverity    map[string]int `json:"by_severity"`
+	BySource      map[string]int `json:"by_source"`
+	Warnings      []string       `json:"warnings"`
+	EngineVersion string         `json:"engine_version"`
 }
 
 // Store persists scans, findings and inventories in PostgreSQL.

@@ -41,9 +41,9 @@ func parsePackageJSON(data []byte) (map[string]bool, error) {
 
 // packageLock is the subset of package-lock.json (lockfile schema v1-v3).
 type packageLock struct {
-	LockfileVersion int                        `json:"lockfileVersion"`
-	Packages        map[string]lockPackage     `json:"packages"`
-	Dependencies    map[string]lockDependency  `json:"dependencies"`
+	LockfileVersion int                       `json:"lockfileVersion"`
+	Packages        map[string]lockPackage    `json:"packages"`
+	Dependencies    map[string]lockDependency `json:"dependencies"`
 }
 
 type lockPackage struct {

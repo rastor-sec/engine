@@ -16,6 +16,11 @@ coverage.out
 *.local
 .engine-work/
 
+# Build and release artifacts
+bin/
+dist/
+coverage.out
+
 # Scan artifacts produced during manual verification
 real-scan.json
 v1.json

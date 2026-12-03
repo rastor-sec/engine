@@ -65,12 +65,12 @@ const (
 type Finding struct {
 	// Fingerprint is a stable, deterministic identifier of the finding's
 	// identity (vulnerability + package, or rule + file).
-	Fingerprint string `json:"fingerprint"`
-	Source      Source `json:"source"`
+	Fingerprint string      `json:"fingerprint"`
+	Source      Source      `json:"source"`
 	Type        FindingType `json:"type"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Severity    Severity `json:"severity"`
+	Title       string      `json:"title"`
+	Description string      `json:"description"`
+	Severity    Severity    `json:"severity"`
 	// Priority is a 0-100 score combining severity, reachability and exposure.
 	Priority int `json:"priority"`
 	// ExternalRefs are external identifiers (CVE, GHSA, rule IDs).

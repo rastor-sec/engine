@@ -171,6 +171,7 @@ func writeAllowlistConfig(path string, excludes []string) error {
 	content := "[extend]\nuseDefault = true\n\n[allowlist]\npaths = [\n  '" + filter.Regex() + "',\n]\n"
 	return os.WriteFile(path, []byte(content), 0o644)
 }
+
 // normalize converts report entries into findings with redacted evidence.
 func normalize(entries []reportEntry, workDir, toolVersion string) []model.Finding {
 	findings := make([]model.Finding, 0, len(entries))

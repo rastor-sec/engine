@@ -30,10 +30,10 @@ func goFinding(purl string) model.Finding {
 
 func hit() govulncheck.Finding {
 	return govulncheck.Finding{
-		OSVID:   "GO-2026-0001",
-		Aliases: []string{"CVE-2026-11111"},
-		Module:  "github.com/go-chi/chi/v5",
-		Package: "github.com/go-chi/chi/v5/middleware",
+		OSVID:    "GO-2026-0001",
+		Aliases:  []string{"CVE-2026-11111"},
+		Module:   "github.com/go-chi/chi/v5",
+		Package:  "github.com/go-chi/chi/v5/middleware",
 		Function: "middleware.Foo",
 		CallPath: []string{"main", "middleware.Foo"},
 	}

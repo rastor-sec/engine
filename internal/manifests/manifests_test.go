@@ -389,4 +389,3 @@ func TestAnalyzeReportsMalformedManifest(t *testing.T) {
 		t.Fatalf("valid manifests must still be processed: %+v", inventory.Dependencies)
 	}
 }
-
