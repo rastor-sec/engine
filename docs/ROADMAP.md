@@ -29,10 +29,13 @@ independently.
   deterministic fingerprint; a failed lookup fails the scan (never "clean").
 - File cache for package results and vulnerability details (TTL-based).
 
-## Stage 3 — Secrets
+## Stage 3 — Secrets (done)
 
-- Gitleaks runner with timeouts.
-- Rule metadata, redacted evidence, deterministic fingerprints.
+- Gitleaks runner with timeout, version detection and report cleanup.
+- Findings normalized with redacted evidence (rule, file, line); secret values
+  are never decoded into the model nor persisted in artifacts.
+- Rule-based severity (private keys critical, other secrets high) and stable
+  fingerprints; a missing binary degrades to an explicit warning.
 
 ## Stage 4 — Reachability
 

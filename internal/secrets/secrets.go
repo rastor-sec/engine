@@ -1,0 +1,172 @@
+// Package secrets runs Gitleaks and normalizes findings.
+//
+// Redaction is structural: the secret value (the "Match"/"Secret" fields of the
+// Gitleaks report) is never copied into the finding model, logs or artifacts.
+// Only the rule, file and line are retained as evidence.
+package secrets
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/appsecuy/engine/internal/model"
+)
+
+// defaultTimeout bounds a single Gitleaks execution.
+const defaultTimeout = 5 * time.Minute
+
+// Scanner runs the Gitleaks binary over a workspace.
+type Scanner struct {
+	// Path is the Gitleaks binary (name on PATH or absolute path).
+	Path string
+	// Timeout bounds one execution.
+	Timeout time.Duration
+
+	versionOnce sync.Once
+	version     string
+}
+
+// New creates a secret scanner. A zero timeout applies the default.
+func New(path string, timeout time.Duration) *Scanner {
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	return &Scanner{Path: path, Timeout: timeout}
+}
+
+// Available reports whether the Gitleaks binary can be executed.
+func (s *Scanner) Available() bool {
+	if s == nil || s.Path == "" {
+		return false
+	}
+	if _, err := os.Stat(s.Path); err == nil {
+		return true
+	}
+	_, err := exec.LookPath(s.Path)
+	return err == nil
+}
+
+// reportEntry is the subset of the Gitleaks JSON report we consume. The
+// Match/Secret fields are intentionally not decoded.
+type reportEntry struct {
+	Description string `json:"Description"`
+	StartLine   int    `json:"StartLine"`
+	EndLine     int    `json:"EndLine"`
+	File        string `json:"File"`
+	RuleID      string `json:"RuleID"`
+}
+
+// Run executes Gitleaks over workDir and returns normalized findings.
+func (s *Scanner) Run(ctx context.Context, workDir string) ([]model.Finding, error) {
+	if !s.Available() {
+		return nil, fmt.Errorf("gitleaks binary not found at %q", s.Path)
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	defer cancel()
+
+	reportPath := filepath.Join(workDir, ".gitleaks-report.json")
+	_ = os.Remove(reportPath)
+	defer os.Remove(reportPath)
+
+	cmd := exec.CommandContext(ctx, s.Path, "detect",
+		"--source", workDir,
+		"--no-git",
+		"--report-format", "json",
+		"--report-path", reportPath,
+		"--exit-code", "0",
+	)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("gitleaks timed out: %w", ctx.Err())
+		}
+		return nil, fmt.Errorf("gitleaks: %w (%s)", err, strings.TrimSpace(stderr.String()))
+	}
+	s.resolveVersion(ctx)
+
+	data, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil, fmt.Errorf("gitleaks report not readable: %w", err)
+	}
+	var entries []reportEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, fmt.Errorf("gitleaks report is invalid: %w", err)
+	}
+	return normalize(entries, workDir, s.Version()), nil
+}
+
+// Version returns the resolved Gitleaks version (empty until Run resolves it).
+func (s *Scanner) Version() string {
+	return s.version
+}
+
+func (s *Scanner) resolveVersion(ctx context.Context) {
+	s.versionOnce.Do(func() {
+		out, err := exec.CommandContext(ctx, s.Path, "version").Output()
+		if err != nil {
+			s.version = "unknown"
+			return
+		}
+		s.version = strings.TrimSpace(string(out))
+	})
+}
+
+// normalize converts report entries into findings with redacted evidence.
+func normalize(entries []reportEntry, workDir, toolVersion string) []model.Finding {
+	findings := make([]model.Finding, 0, len(entries))
+	for _, entry := range entries {
+		rel := entry.File
+		if abs, err := filepath.Rel(workDir, entry.File); err == nil {
+			rel = filepath.ToSlash(abs)
+		}
+		findings = append(findings, model.Finding{
+			Fingerprint:  model.Fingerprint("secrets", entry.RuleID, rel),
+			Source:       model.SourceSecrets,
+			Type:         model.TypeExposedSecret,
+			Title:        fmt.Sprintf("Exposed secret (%s) in %s", entry.RuleID, rel),
+			Description:  entry.Description,
+			Severity:     severityForRule(entry.RuleID),
+			Priority:     priorityForRule(entry.RuleID),
+			ExternalRefs: []string{entry.RuleID},
+			ToolVersion:  toolVersion,
+			Evidence: map[string]any{
+				"file":     rel,
+				"line":     entry.StartLine,
+				"end_line": entry.EndLine,
+				"rule_id":  entry.RuleID,
+				"redacted": true,
+			},
+		})
+	}
+	return findings
+}
+
+// severityForRule maps a Gitleaks rule to a severity. Private keys are the only
+// escalated category; every other secret is reported as high by default, which
+// is deliberately conservative rather than guessed.
+func severityForRule(ruleID string) model.Severity {
+	lower := strings.ToLower(ruleID)
+	switch {
+	case strings.Contains(lower, "private-key"), strings.Contains(lower, "private_key"):
+		return model.SeverityCritical
+	default:
+		return model.SeverityHigh
+	}
+}
+
+// priorityForRule mirrors severityForRule in the 0-100 priority scale.
+func priorityForRule(ruleID string) int {
+	if severityForRule(ruleID) == model.SeverityCritical {
+		return 100
+	}
+	return 80
+}

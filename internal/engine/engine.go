@@ -7,8 +7,6 @@ package engine
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -18,14 +16,15 @@ import (
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/osv"
+	"github.com/appsecuy/engine/internal/secrets"
 )
 
 // Report is the complete result of a scan.
 type Report struct {
-	Inventory model.Inventory     `json:"inventory"`
-	Findings  []model.Finding     `json:"findings"`
-	Warnings  []manifests.Warning `json:"warnings,omitempty"`
-	Stats     Stats               `json:"stats"`
+	Inventory model.Inventory `json:"inventory"`
+	Findings  []model.Finding `json:"findings"`
+	Warnings  []string        `json:"warnings,omitempty"`
+	Stats     Stats           `json:"stats"`
 }
 
 // Stats summarizes a scan.
@@ -33,6 +32,7 @@ type Stats struct {
 	Dependencies int            `json:"dependencies"`
 	Findings     int            `json:"findings"`
 	BySeverity   map[string]int `json:"by_severity"`
+	BySource     map[string]int `json:"by_source"`
 	DurationMS   int64          `json:"duration_ms"`
 	// OSVQueries counts the packages queried, including cache hits.
 	OSVQueries int `json:"osv_queries"`
@@ -40,8 +40,9 @@ type Stats struct {
 
 // Engine runs scans.
 type Engine struct {
-	cfg config.Config
-	osv *osv.Client
+	cfg     config.Config
+	osv     *osv.Client
+	secrets *secrets.Scanner
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
@@ -54,8 +55,9 @@ func New(cfg config.Config) *Engine {
 // cache disables caching.
 func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 	return &Engine{
-		cfg: cfg,
-		osv: osv.New(cfg.OSVAPIBaseURL, nil, cfg.OSVBatchSize, cache),
+		cfg:     cfg,
+		osv:     osv.New(cfg.OSVAPIBaseURL, nil, cfg.OSVBatchSize, cache),
+		secrets: secrets.New(cfg.GitleaksPath, cfg.ToolTimeout),
 	}
 }
 
@@ -64,9 +66,13 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Report, error) {
 	start := time.Now()
 
-	inventory, warnings, err := manifests.Analyze(root, excludes, e.cfg.MaxFileBytes)
+	inventory, manifestWarnings, err := manifests.Analyze(root, excludes, e.cfg.MaxFileBytes)
 	if err != nil {
 		return Report{}, fmt.Errorf("inventory: %w", err)
+	}
+	warnings := make([]string, 0, len(manifestWarnings))
+	for _, w := range manifestWarnings {
+		warnings = append(warnings, fmt.Sprintf("%s: %s", w.Path, w.Err))
 	}
 
 	vulns, err := e.osv.Query(ctx, inventory.Dependencies)
@@ -82,6 +88,20 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			findings = append(findings, buildFinding(dep, v))
 		}
 	}
+
+	// Secrets scanning is optional: a missing binary degrades to an explicit
+	// warning instead of silently reporting "no secrets".
+	if e.cfg.SecretsEnabled {
+		if e.secrets.Available() {
+			secretFindings, err := e.secrets.Run(ctx, root)
+			if err != nil {
+				return Report{}, fmt.Errorf("secrets: %w", err)
+			}
+			findings = append(findings, secretFindings...)
+		} else {
+			warnings = append(warnings, fmt.Sprintf("secrets scanning skipped: gitleaks binary not found at %q", e.cfg.GitleaksPath))
+		}
+	}
 	sortFindings(findings)
 
 	report := Report{
@@ -92,6 +112,7 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			Dependencies: len(inventory.Dependencies),
 			Findings:     len(findings),
 			BySeverity:   countSeverity(findings),
+			BySource:     countSource(findings),
 			DurationMS:   time.Since(start).Milliseconds(),
 			OSVQueries:   len(inventory.Dependencies),
 		},
@@ -111,7 +132,7 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 		evidence["fixed_version"] = v.FixedVersion
 	}
 	return model.Finding{
-		Fingerprint:  fingerprint("sca", dep.PURL, v.ID),
+		Fingerprint:  model.Fingerprint("sca", dep.PURL, v.ID),
 		Source:       model.SourceSCA,
 		Type:         model.TypeVulnerableDependency,
 		Title:        fmt.Sprintf("%s in %s %s", v.ID, dep.Name, dep.Version),
@@ -182,16 +203,6 @@ func externalRefs(v osv.Vulnerability) []string {
 	return refs
 }
 
-// fingerprint derives a stable identifier for a dependency vulnerability.
-func fingerprint(source string, parts ...string) string {
-	hash := sha256.New()
-	for _, part := range append([]string{source}, parts...) {
-		_, _ = hash.Write([]byte(part))
-		_, _ = hash.Write([]byte("|"))
-	}
-	return hex.EncodeToString(hash.Sum(nil)[:16])
-}
-
 func sortFindings(findings []model.Finding) {
 	sort.Slice(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]
@@ -209,6 +220,14 @@ func countSeverity(findings []model.Finding) map[string]int {
 	counts := make(map[string]int, len(findings))
 	for _, f := range findings {
 		counts[string(f.Severity)]++
+	}
+	return counts
+}
+
+func countSource(findings []model.Finding) map[string]int {
+	counts := make(map[string]int, 2)
+	for _, f := range findings {
+		counts[string(f.Source)]++
 	}
 	return counts
 }

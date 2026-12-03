@@ -1,0 +1,108 @@
+package secrets
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/appsecuy/engine/internal/model"
+)
+
+func TestNormalizeRedactsSecretValues(t *testing.T) {
+	entries := []reportEntry{
+		{RuleID: "generic-api-key", File: "/work/creds.env", StartLine: 3, EndLine: 3, Description: "Detected a Generic API Key"},
+		{RuleID: "private-key", File: "/work/keys/server.pem", StartLine: 1, EndLine: 1, Description: "Private Key"},
+	}
+	findings := normalize(entries, "/work", "8.27.2")
+	if len(findings) != 2 {
+		t.Fatalf("expected 2 findings, got %d", len(findings))
+	}
+	first := findings[0]
+	if first.Source != model.SourceSecrets || first.Type != model.TypeExposedSecret {
+		t.Errorf("source/type: %+v", first)
+	}
+	if first.Evidence["file"] != "creds.env" || first.Evidence["line"] != 3 || first.Evidence["redacted"] != true {
+		t.Errorf("redacted evidence: %+v", first.Evidence)
+	}
+	if first.Severity != model.SeverityHigh {
+		t.Errorf("generic rule severity: %s", first.Severity)
+	}
+	if findings[1].Severity != model.SeverityCritical {
+		t.Errorf("private key must be critical: %s", findings[1].Severity)
+	}
+	if first.Fingerprint == "" || len(first.Fingerprint) != 32 {
+		t.Errorf("fingerprint: %q", first.Fingerprint)
+	}
+
+	// The serialized finding must not contain any secret material.
+	raw, err := json.Marshal(findings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serialized := string(raw)
+	for _, forbidden := range []string{"Match", "Secret", "secret\":", "token="} {
+		if strings.Contains(serialized, forbidden) {
+			t.Fatalf("serialized finding leaks secret material (%q): %s", forbidden, serialized)
+		}
+	}
+}
+
+func TestReportEntriesIgnoreSecretFields(t *testing.T) {
+	// Even if the report contains Match/Secret fields, they are not decoded.
+	raw := []byte(`[{"RuleID": "generic-api-key", "File": "/work/creds.env", "StartLine": 2,
+		"Description": "x", "Match": "api_key=SUPERSECRET123", "Secret": "SUPERSECRET123"}]`)
+	var entries []reportEntry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatal(err)
+	}
+	findings := normalize(entries, "/work", "v")
+	if len(findings) != 1 {
+		t.Fatalf("findings: %+v", findings)
+	}
+	serialized, _ := json.Marshal(findings[0])
+	if strings.Contains(string(serialized), "SUPERSECRET123") {
+		t.Fatalf("secret value leaked into finding: %s", serialized)
+	}
+}
+
+func TestAvailable(t *testing.T) {
+	if New("definitely-not-a-real-binary", 0).Available() {
+		t.Fatal("missing binary must not be available")
+	}
+}
+
+// TestRunWithRealGitleaks exercises the runner end-to-end when a Gitleaks
+// binary is provided via GITLEAKS_PATH.
+func TestRunWithRealGitleaks(t *testing.T) {
+	path := os.Getenv("GITLEAKS_PATH")
+	if path == "" {
+		t.Skip("set GITLEAKS_PATH to run the real Gitleaks test")
+	}
+	scanner := New(path, 0)
+	if !scanner.Available() {
+		t.Skipf("gitleaks not found at %q", path)
+	}
+	workDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workDir, "creds.env"),
+		[]byte("api_key = \"5f4dcc3b5aa765d61d8327deb882cf99a1b2c3d4e5f60718293a4b5c6d7e8f9\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	findings, err := scanner.Run(context.Background(), workDir)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(findings) == 0 {
+		t.Fatal("expected at least one finding")
+	}
+	if findings[0].Evidence["file"] != "creds.env" {
+		t.Errorf("evidence: %+v", findings[0].Evidence)
+	}
+	if _, err := os.Stat(filepath.Join(workDir, ".gitleaks-report.json")); !os.IsNotExist(err) {
+		t.Fatal("the raw report (with secret values) must be removed after parsing")
+	}
+	_ = fmt.Sprint(findings[0].Title)
+}

@@ -67,6 +67,7 @@ func runScan(ctx context.Context, args []string) error {
 	out := fs.String("out", "", "output file (default: stdout)")
 	quiet := fs.Bool("quiet", false, "suppress the summary on stderr")
 	noCache := fs.Bool("no-cache", false, "bypass the OSV lookup cache")
+	noSecrets := fs.Bool("no-secrets", false, "disable secret scanning with Gitleaks")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable)", func(v string) error {
 		if v != "" {
@@ -75,7 +76,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|cyclonedx] [--out <file>] [--exclude <prefix>]... [--no-cache] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|cyclonedx] [--out <file>] [--exclude <prefix>]... [--no-cache] [--no-secrets] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -86,6 +87,9 @@ func runScan(ctx context.Context, args []string) error {
 	}
 
 	cfg := config.Load()
+	if *noSecrets {
+		cfg.SecretsEnabled = false
+	}
 
 	var artifact []byte
 	var summary func() // prints the human summary on stderr
@@ -142,7 +146,7 @@ func runScan(ctx context.Context, args []string) error {
 	return nil
 }
 
-func printScanSummary(stats engine.Stats, warnings []manifests.Warning) {
+func printScanSummary(stats engine.Stats, warnings []string) {
 	fmt.Fprintf(os.Stderr, "appsec-engine %s\n", version)
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
 	fmt.Fprintf(os.Stderr, "findings:     %d\n", stats.Findings)
@@ -157,6 +161,6 @@ func printScanSummary(stats engine.Stats, warnings []manifests.Warning) {
 		fmt.Fprintf(os.Stderr, "  %-8s %d\n", sev, stats.BySeverity[sev])
 	}
 	for _, w := range warnings {
-		fmt.Fprintf(os.Stderr, "warning: %s: %s\n", w.Path, w.Err)
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
 }

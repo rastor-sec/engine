@@ -24,6 +24,8 @@ type Config struct {
 
 	// GitleaksPath is the path to the Gitleaks binary.
 	GitleaksPath string
+	// SecretsEnabled toggles secret scanning.
+	SecretsEnabled bool
 	// ToolTimeout bounds a single external tool execution.
 	ToolTimeout time.Duration
 	// ScanTimeout bounds a whole scan.
@@ -46,6 +48,7 @@ func Default() Config {
 		OSVBatchSize:   500,
 		OSVCacheTTL:    24 * time.Hour,
 		GitleaksPath:   "gitleaks",
+		SecretsEnabled: true,
 		ToolTimeout:    5 * time.Minute,
 		ScanTimeout:    15 * time.Minute,
 		WorkDir:        "./.engine-work",
@@ -69,6 +72,9 @@ func LoadFrom(getenv func(string) string) Config {
 	cfg.OSVCacheTTL = duration(getenv("OSV_CACHE_TTL"), cfg.OSVCacheTTL)
 	if v := getenv("GITLEAKS_PATH"); v != "" {
 		cfg.GitleaksPath = v
+	}
+	if v := getenv("SECRETS_ENABLED"); v != "" {
+		cfg.SecretsEnabled = v != "false"
 	}
 	cfg.ToolTimeout = duration(getenv("TOOL_TIMEOUT"), cfg.ToolTimeout)
 	cfg.ScanTimeout = duration(getenv("SCAN_TIMEOUT"), cfg.ScanTimeout)

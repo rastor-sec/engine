@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/appsecuy/engine/internal/config"
@@ -70,6 +71,43 @@ func testConfig(t *testing.T, osvURL string) config.Config {
 	cfg.OSVAPIBaseURL = osvURL
 	cfg.WorkDir = t.TempDir()
 	return cfg
+}
+
+func TestScanWarnsWhenGitleaksMissing(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "requirements.txt", "flask==2.2.5\n")
+	srv := fakeOSV(t)
+	cfg := testConfig(t, srv.URL)
+	cfg.GitleaksPath = filepath.Join(t.TempDir(), "no-such-gitleaks")
+	report, err := NewWithCache(cfg, nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatalf("missing gitleaks must not fail the scan: %v", err)
+	}
+	found := false
+	for _, w := range report.Warnings {
+		if strings.Contains(w, "secrets scanning skipped") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a missing gitleaks binary must be reported explicitly: %+v", report.Warnings)
+	}
+}
+
+func TestScanSkipsSecretsWhenDisabled(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "requirements.txt", "flask==2.2.5\n")
+	srv := fakeOSV(t)
+	cfg := testConfig(t, srv.URL)
+	cfg.SecretsEnabled = false
+	cfg.GitleaksPath = filepath.Join(t.TempDir(), "no-such-gitleaks")
+	report, err := NewWithCache(cfg, nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Warnings) != 0 {
+		t.Fatalf("disabled secrets scanning must not warn: %+v", report.Warnings)
+	}
 }
 
 func TestScanProducesFindings(t *testing.T) {
