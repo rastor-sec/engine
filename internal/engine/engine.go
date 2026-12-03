@@ -24,6 +24,7 @@ import (
 	"github.com/rastor-sec/engine/internal/reachability"
 	"github.com/rastor-sec/engine/internal/secrets"
 	"github.com/rastor-sec/engine/internal/threatintel"
+	"github.com/rastor-sec/engine/internal/vulnsymbols"
 )
 
 // Report is the complete result of a scan.
@@ -73,8 +74,12 @@ type Stats struct {
 	EPSSHigh int `json:"epss_high"`
 	// SymbolFindings counts findings refined by the curated vulnerable-symbol
 	// dataset (JS/TS symbol-level reachability).
-	SymbolFindings int   `json:"symbol_findings"`
-	DurationMS     int64 `json:"duration_ms"`
+	SymbolFindings int `json:"symbol_findings"`
+	// CuratedAdvisories and CuratedPackages report the dataset coverage used
+	// by this scan.
+	CuratedAdvisories int   `json:"curated_advisories"`
+	CuratedPackages   int   `json:"curated_packages"`
+	DurationMS        int64 `json:"duration_ms"`
 	// OSVQueries counts the packages queried, including cache hits.
 	OSVQueries int `json:"osv_queries"`
 }
@@ -321,22 +326,25 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	sortFindings(findings)
 	progress("done", fmt.Sprintf("%d findings", len(findings)))
 
+	curatedAdvisories, curatedPackages, _ := vulnsymbols.Coverage()
 	return Report{
 		Inventory: inventory,
 		Findings:  findings,
 		Warnings:  warnings,
 		Stats: Stats{
-			Dependencies:   len(inventory.Dependencies),
-			Findings:       len(findings),
-			BySeverity:     countSeverity(findings),
-			BySource:       countSource(findings),
-			Reachable:      reachableCount,
-			Reachability:   reachability,
-			KEVFindings:    kevCount,
-			EPSSHigh:       epssHigh,
-			SymbolFindings: symbolFindings,
-			DurationMS:     time.Since(start).Milliseconds(),
-			OSVQueries:     len(inventory.Dependencies),
+			Dependencies:      len(inventory.Dependencies),
+			Findings:          len(findings),
+			BySeverity:        countSeverity(findings),
+			BySource:          countSource(findings),
+			Reachable:         reachableCount,
+			Reachability:      reachability,
+			KEVFindings:       kevCount,
+			EPSSHigh:          epssHigh,
+			SymbolFindings:    symbolFindings,
+			CuratedAdvisories: curatedAdvisories,
+			CuratedPackages:   curatedPackages,
+			DurationMS:        time.Since(start).Milliseconds(),
+			OSVQueries:        len(inventory.Dependencies),
 		},
 	}, nil
 }

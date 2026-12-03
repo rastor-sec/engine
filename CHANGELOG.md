@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.6.0] - 2026-12-03
+
+### Added
+
+- The curated vulnerable-symbol dataset now covers **28 advisories across 22 npm
+  packages**, including qs, json5, ejs, node-fetch, semver, tar, tough-cookie,
+  follow-redirects, path-to-regexp, body-parser, cookie, send, serve-static,
+  micromatch, braces and ws.
+- `rastor dataset` prints the coverage and the symbol mapping per advisory.
+- JSON reports expose `stats.curated_advisories` and `stats.curated_packages`.
+- The conformance benchmark grows from 12 to 16 cases, including symbol and
+  not-used checks for the new qs, json5 and ejs entries.
+
+### Changed
+
+- Symbol entries were added only where the advisory identifies the affected
+  symbol; the rest stay module-wide, so coverage grows without guessing.
+- The held-out benchmark case now uses an express advisory outside the dataset,
+  keeping the fallback path honest after node-fetch became curated.
+
 ## [0.5.0] - 2026-12-03
 
 ### Security
@@ -153,6 +173,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.6.0]: https://github.com/rastor-sec/engine/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rastor-sec/engine/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rastor-sec/engine/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rastor-sec/engine/releases/tag/v0.3.0

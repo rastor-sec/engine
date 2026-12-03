@@ -2,9 +2,9 @@
 // functions) that an advisory actually affects.
 //
 // GitHub advisories and OSV do not publish machine-readable affected symbols,
-// so this is a curated dataset. It is intentionally small and conservative: a
-// finding is only refined when the package and one of its advisory identifiers
-// match an entry here. Unknown advisories keep the import-level reachability.
+// so this is a curated dataset. It is intentionally conservative: a finding is
+// only refined when the package and one of its advisory identifiers match an
+// entry here. Unknown advisories keep the import-level reachability.
 //
 // An entry with an empty symbol list means the vulnerability affects every use
 // of the package (for example a parser or an HTTP client).
@@ -66,6 +66,20 @@ func Lookup(refs []string, pkg string) (Entry, bool) {
 		return Entry{}, false
 	}
 	return lookupIn(data, refs, pkg)
+}
+
+// Coverage returns the number of curated advisories and the number of packages
+// they cover.
+func Coverage() (advisories int, packages int, err error) {
+	data, err := Load()
+	if err != nil {
+		return 0, 0, err
+	}
+	seen := make(map[string]struct{}, len(data))
+	for _, entry := range data {
+		seen[entry.Package] = struct{}{}
+	}
+	return len(data), len(seen), nil
 }
 
 func lookupIn(data []Entry, refs []string, pkg string) (Entry, bool) {

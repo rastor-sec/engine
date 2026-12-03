@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.5.0
+- uses: rastor-sec/engine@v0.6.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -72,7 +72,7 @@ Current results and limitations are in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Status
 
-Current release: **v0.5.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -129,10 +129,11 @@ symbols they affect (`internal/vulnsymbols/data.json`):
   or `"unknown"` when no source analysis covered it, so the engine never claims
   "not reachable" without evidence.
 
-The dataset is intentionally small and conservative; every entry names the
-advisory it comes from. The report's `stats.reachability` map shows how many
-findings were covered at each level. Extending the dataset is a data-only
-change.
+The dataset currently covers **28 advisories across 22 npm packages**; every
+entry names the advisory it comes from. The report exposes the counts as
+`stats.curated_advisories` and `stats.curated_packages`, and
+[`docs/DATASET.md`](docs/DATASET.md) documents the curation rules. Extending it is
+a data-only change.
 
 Example (same lockfile, different code):
 

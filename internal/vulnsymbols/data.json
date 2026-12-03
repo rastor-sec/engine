@@ -1,65 +1,307 @@
 [
   {
     "package": "lodash",
-    "aliases": ["CVE-2021-23337", "GHSA-35jh-r3h4-6jhm"],
-    "symbols": ["template"],
+    "aliases": [
+      "CVE-2021-23337",
+      "GHSA-35jh-r3h4-6jhm"
+    ],
+    "symbols": [
+      "template"
+    ],
     "note": "Command injection through the template compiler (_.template)",
     "source": "GitHub Advisory GHSA-35jh-r3h4-6jhm"
   },
   {
     "package": "lodash",
-    "aliases": ["CVE-2020-8203", "GHSA-p6mc-m468-83gw"],
-    "symbols": ["zipObjectDeep", "zipWith"],
+    "aliases": [
+      "CVE-2020-8203",
+      "GHSA-p6mc-m468-83gw"
+    ],
+    "symbols": [
+      "zipObjectDeep",
+      "zipWith"
+    ],
     "note": "Prototype pollution in zipObjectDeep/zipWith",
     "source": "GitHub Advisory GHSA-p6mc-m468-83gw"
   },
   {
     "package": "lodash",
-    "aliases": ["CVE-2019-10744", "GHSA-jf85-cpcp-j695"],
-    "symbols": ["defaultsDeep"],
+    "aliases": [
+      "CVE-2019-10744",
+      "GHSA-jf85-cpcp-j695"
+    ],
+    "symbols": [
+      "defaultsDeep"
+    ],
     "note": "Prototype pollution in defaultsDeep",
     "source": "GitHub Advisory GHSA-jf85-cpcp-j695"
   },
   {
     "package": "lodash",
-    "aliases": ["CVE-2020-28500", "GHSA-29mw-wpgm-hmr9"],
-    "symbols": ["toNumber", "trim", "trimStart", "trimEnd"],
+    "aliases": [
+      "CVE-2020-28500",
+      "GHSA-29mw-wpgm-hmr9"
+    ],
+    "symbols": [
+      "toNumber",
+      "trim",
+      "trimStart",
+      "trimEnd"
+    ],
     "note": "ReDoS in toNumber/trim helpers (affects < 4.17.21)",
     "source": "GitHub Advisory GHSA-29mw-wpgm-hmr9"
   },
   {
     "package": "lodash",
-    "aliases": ["CVE-2026-4800", "GHSA-r5fr-rjxr-66jc"],
-    "symbols": ["template"],
+    "aliases": [
+      "CVE-2026-4800",
+      "GHSA-r5fr-rjxr-66jc"
+    ],
+    "symbols": [
+      "template"
+    ],
     "note": "Code injection in the template compiler (_.template)",
     "source": "GitHub Advisory GHSA-r5fr-rjxr-66jc"
   },
   {
     "package": "minimist",
-    "aliases": ["CVE-2021-44906", "GHSA-xvch-5gv4-984h"],
+    "aliases": [
+      "CVE-2021-44906",
+      "GHSA-xvch-5gv4-984h"
+    ],
     "symbols": [],
     "note": "Prototype pollution affects every invocation of the parser",
     "source": "GitHub Advisory GHSA-xvch-5gv4-984h"
   },
   {
     "package": "axios",
-    "aliases": ["CVE-2021-3749", "GHSA-cph5-m8f7-6c5x"],
+    "aliases": [
+      "CVE-2021-3749",
+      "GHSA-cph5-m8f7-6c5x"
+    ],
     "symbols": [],
     "note": "ReDoS in the request pipeline, independent of the endpoint",
     "source": "GitHub Advisory GHSA-cph5-m8f7-6c5x"
   },
   {
     "package": "axios",
-    "aliases": ["CVE-2023-45857", "GHSA-wf5p-g6vw-rhxx"],
+    "aliases": [
+      "CVE-2023-45857",
+      "GHSA-wf5p-g6vw-rhxx"
+    ],
     "symbols": [],
     "note": "XSRF token leakage through every request",
     "source": "GitHub Advisory GHSA-wf5p-g6vw-rhxx"
   },
   {
     "package": "express",
-    "aliases": ["CVE-2024-43796", "GHSA-qw6h-vgh9-j6wx"],
+    "aliases": [
+      "CVE-2024-43796",
+      "GHSA-qw6h-vgh9-j6wx"
+    ],
     "symbols": [],
     "note": "XSS via response.redirect, reachable from the HTTP stack",
     "source": "GitHub Advisory GHSA-qw6h-vgh9-j6wx"
+  },
+  {
+    "package": "qs",
+    "aliases": [
+      "CVE-2022-24999",
+      "GHSA-hrpp-h998-j3pp"
+    ],
+    "symbols": [
+      "parse"
+    ],
+    "note": "Prototype pollution/DoS through qs.parse",
+    "source": "https://github.com/advisories/GHSA-hrpp-h998-j3pp"
+  },
+  {
+    "package": "json5",
+    "aliases": [
+      "CVE-2022-46175",
+      "GHSA-9c47-m6qq-7p4h"
+    ],
+    "symbols": [
+      "parse"
+    ],
+    "note": "Prototype pollution in JSON5.parse",
+    "source": "https://github.com/advisories/GHSA-9c47-m6qq-7p4h"
+  },
+  {
+    "package": "ejs",
+    "aliases": [
+      "CVE-2022-29078",
+      "GHSA-phwq-j96m-2c2q"
+    ],
+    "symbols": [
+      "renderFile"
+    ],
+    "note": "Server-side template injection through renderFile options",
+    "source": "https://github.com/advisories/GHSA-phwq-j96m-2c2q"
+  },
+  {
+    "package": "lodash",
+    "aliases": [
+      "CVE-2018-3721",
+      "GHSA-fvqr-27wr-82fm"
+    ],
+    "symbols": [
+      "defaultsDeep",
+      "merge",
+      "mergeWith"
+    ],
+    "note": "Prototype pollution through defaultsDeep/merge/mergeWith",
+    "source": "https://github.com/advisories/GHSA-fvqr-27wr-82fm"
+  },
+  {
+    "package": "node-fetch",
+    "aliases": [
+      "CVE-2022-0235",
+      "GHSA-r683-j2x4-v87g"
+    ],
+    "symbols": [],
+    "note": "Sensitive headers leak on cross-origin redirects, independent of the endpoint",
+    "source": "https://github.com/advisories/GHSA-r683-j2x4-v87g"
+  },
+  {
+    "package": "semver",
+    "aliases": [
+      "CVE-2022-25883",
+      "GHSA-c2qf-rxjj-qqgw"
+    ],
+    "symbols": [],
+    "note": "ReDoS in range parsing affects every consumer of semver",
+    "source": "https://github.com/advisories/GHSA-c2qf-rxjj-qqgw"
+  },
+  {
+    "package": "tar",
+    "aliases": [
+      "CVE-2021-32803",
+      "GHSA-r628-mhmh-qjhw"
+    ],
+    "symbols": [],
+    "note": "Arbitrary file write through symlink handling affects extraction",
+    "source": "https://github.com/advisories/GHSA-r628-mhmh-qjhw"
+  },
+  {
+    "package": "nth-check",
+    "aliases": [
+      "CVE-2021-3803",
+      "GHSA-rp65-9cf3-cjxr"
+    ],
+    "symbols": [],
+    "note": "ReDoS in selector parsing affects the whole package",
+    "source": "https://github.com/advisories/GHSA-rp65-9cf3-cjxr"
+  },
+  {
+    "package": "word-wrap",
+    "aliases": [
+      "CVE-2023-26115",
+      "GHSA-j8xg-fqg3-53r7"
+    ],
+    "symbols": [],
+    "note": "ReDoS in wrapping affects every call",
+    "source": "https://github.com/advisories/GHSA-j8xg-fqg3-53r7"
+  },
+  {
+    "package": "tough-cookie",
+    "aliases": [
+      "CVE-2023-26136",
+      "GHSA-72xf-g2v4-qvf3"
+    ],
+    "symbols": [],
+    "note": "Prototype pollution in cookie parsing",
+    "source": "https://github.com/advisories/GHSA-72xf-g2v4-qvf3"
+  },
+  {
+    "package": "follow-redirects",
+    "aliases": [
+      "CVE-2024-28849",
+      "GHSA-cxjh-pqwp-8mfp"
+    ],
+    "symbols": [],
+    "note": "Credential leak on cross-domain redirects",
+    "source": "https://github.com/advisories/GHSA-cxjh-pqwp-8mfp"
+  },
+  {
+    "package": "path-to-regexp",
+    "aliases": [
+      "CVE-2024-45296",
+      "GHSA-9wv6-86v2-598j",
+      "GHSA-37ch-88jc-xwx2"
+    ],
+    "symbols": [],
+    "note": "ReDoS in route pattern parsing",
+    "source": "https://github.com/advisories/GHSA-9wv6-86v2-598j"
+  },
+  {
+    "package": "body-parser",
+    "aliases": [
+      "CVE-2024-45590",
+      "GHSA-qwcr-r2fm-qrc7"
+    ],
+    "symbols": [],
+    "note": "DoS through malformed request bodies",
+    "source": "https://github.com/advisories/GHSA-qwcr-r2fm-qrc7"
+  },
+  {
+    "package": "cookie",
+    "aliases": [
+      "CVE-2024-47764",
+      "GHSA-pxg6-pf52-xh8x"
+    ],
+    "symbols": [],
+    "note": "Out-of-bounds characters accepted in cookie names/values",
+    "source": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x"
+  },
+  {
+    "package": "send",
+    "aliases": [
+      "CVE-2024-43799",
+      "GHSA-m6fv-jmcg-4jfg"
+    ],
+    "symbols": [],
+    "note": "XSS in the file-serving response",
+    "source": "https://github.com/advisories/GHSA-m6fv-jmcg-4jfg"
+  },
+  {
+    "package": "serve-static",
+    "aliases": [
+      "CVE-2024-43800",
+      "GHSA-cm22-4g7w-348p"
+    ],
+    "symbols": [],
+    "note": "XSS through redirect handling",
+    "source": "https://github.com/advisories/GHSA-cm22-4g7w-348p"
+  },
+  {
+    "package": "micromatch",
+    "aliases": [
+      "CVE-2024-4067",
+      "GHSA-952p-6rrq-rcjv"
+    ],
+    "symbols": [],
+    "note": "ReDoS in glob matching",
+    "source": "https://github.com/advisories/GHSA-952p-6rrq-rcjv"
+  },
+  {
+    "package": "braces",
+    "aliases": [
+      "CVE-2024-4068",
+      "GHSA-grv7-fg5c-xmjg"
+    ],
+    "symbols": [],
+    "note": "Uncontrolled resource consumption in brace expansion",
+    "source": "https://github.com/advisories/GHSA-grv7-fg5c-xmjg"
+  },
+  {
+    "package": "ws",
+    "aliases": [
+      "CVE-2024-37890",
+      "GHSA-3h5v-q93c-6h6q"
+    ],
+    "symbols": [],
+    "note": "DoS through a flood of HTTP headers",
+    "source": "https://github.com/advisories/GHSA-3h5v-q93c-6h6q"
   }
 ]

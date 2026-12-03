@@ -13,10 +13,28 @@ func TestLoadDataset(t *testing.T) {
 	if len(entries) == 0 {
 		t.Fatal("dataset is empty")
 	}
+	seen := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
 		if entry.Package == "" || len(entry.Aliases) == 0 {
 			t.Fatalf("invalid entry: %+v", entry)
 		}
+		if entry.Source == "" || entry.Note == "" {
+			t.Fatalf("entry without source/note: %+v", entry)
+		}
+		for _, alias := range entry.Aliases {
+			key := entry.Package + "|" + alias
+			if _, exists := seen[key]; exists {
+				t.Fatalf("duplicate alias %q for %s", alias, entry.Package)
+			}
+			seen[key] = struct{}{}
+		}
+	}
+	advisories, packages, err := Coverage()
+	if err != nil {
+		t.Fatalf("Coverage: %v", err)
+	}
+	if advisories < 28 || packages < 22 {
+		t.Fatalf("coverage regressed: %d advisories across %d packages", advisories, packages)
 	}
 }
 
@@ -40,6 +58,28 @@ func TestLookupPackageMismatch(t *testing.T) {
 	}
 	if _, ok := Lookup([]string{"CVE-0000-0000"}, "lodash"); ok {
 		t.Fatal("unknown advisory must not match")
+	}
+}
+
+func TestLookupExpandedDataset(t *testing.T) {
+	cases := []struct {
+		ref     string
+		pkg     string
+		symbols []string
+	}{
+		{"CVE-2022-24999", "qs", []string{"parse"}},
+		{"CVE-2022-46175", "json5", []string{"parse"}},
+		{"CVE-2022-29078", "ejs", []string{"renderFile"}},
+		{"CVE-2018-3721", "lodash", []string{"defaultsDeep", "merge", "mergeWith"}},
+	}
+	for _, tc := range cases {
+		entry, ok := Lookup([]string{tc.ref}, tc.pkg)
+		if !ok {
+			t.Fatalf("%s/%s not found", tc.pkg, tc.ref)
+		}
+		if !reflect.DeepEqual(entry.Symbols, tc.symbols) {
+			t.Fatalf("%s/%s symbols: %+v", tc.pkg, tc.ref, entry.Symbols)
+		}
 	}
 }
 

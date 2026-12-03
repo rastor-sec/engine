@@ -24,10 +24,11 @@ import (
 	"github.com/rastor-sec/engine/internal/policy"
 	"github.com/rastor-sec/engine/internal/report"
 	"github.com/rastor-sec/engine/internal/store"
+	"github.com/rastor-sec/engine/internal/vulnsymbols"
 )
 
 // version is the engine version, injectable at build time with -ldflags.
-var version = "0.5.0"
+var version = "0.6.0"
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")
@@ -45,6 +46,11 @@ func main() {
 	switch args[0] {
 	case "version", "--version", "-v":
 		fmt.Println(version)
+	case "dataset":
+		if err := runDataset(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 	case "scan":
 		if err := runScan(ctx, args[1:]); err != nil {
 			if errors.Is(err, errGateFailed) {
@@ -72,6 +78,7 @@ func printUsage() {
 
 Usage:
   rastor scan      Analyze a repository (inventory + vulnerabilities + secrets)
+  rastor dataset   Show curated advisory and symbol coverage
   rastor serve     Run the HTTP API (requires PostgreSQL)
   rastor version   Print the engine version
   rastor help      Show this help
@@ -298,6 +305,27 @@ func readReport(path string) (engine.Report, error) {
 }
 
 // runServe starts the HTTP API backed by PostgreSQL.
+// runDataset prints the curated vulnerable-symbol coverage.
+func runDataset() error {
+	entries, err := vulnsymbols.Load()
+	if err != nil {
+		return err
+	}
+	advisories, packages, err := vulnsymbols.Coverage()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d advisories across %d packages\n", advisories, packages)
+	for _, entry := range entries {
+		symbols := strings.Join(entry.Symbols, ", ")
+		if symbols == "" {
+			symbols = "module-wide"
+		}
+		fmt.Printf("  %-16s %-14s %s\n", entry.Package, strings.Join(entry.Aliases, ","), symbols)
+	}
+	return nil
+}
+
 func runServe(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "", "listen address (default RASTOR_API_ADDR)")

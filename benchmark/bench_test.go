@@ -23,7 +23,7 @@ func TestReachabilityBenchmark(t *testing.T) {
 	if result.ReachabilityAcc != 1 {
 		t.Fatalf("reachability accuracy: %.3f", result.ReachabilityAcc)
 	}
-	if result.Cases != 12 || result.Expected != 12 {
+	if result.Cases != 16 || result.Expected != 16 {
 		t.Fatalf("corpus changed unexpectedly: cases=%d expected=%d", result.Cases, result.Expected)
 	}
 }

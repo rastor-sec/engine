@@ -86,7 +86,6 @@ jobs:
       - uses: ./
         with:
           path: .
-          version: v0.4.0
           install-tools: 'true'
           upload-sarif: 'false'
           exclude: 'examples,internal/manifests/testdata'

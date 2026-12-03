@@ -31,7 +31,11 @@ recorded OSV responses. No network is used.
 | `axios-module` | `module` | whole-package advisory and axios is imported |
 | `express-module` | `module` | whole-package advisory and express is imported |
 | `minimist-module` | `module` | whole-package advisory and minimist is imported |
-| `held-out-import-only` | `import` | advisory not in the curated dataset; no symbol claim |
+| `qs-parse-symbol` | `symbol` | CVE-2022-24999 affects `qs.parse` |
+| `qs-stringify-not-used` | `not_used` | qs is imported but only `stringify` is used |
+| `json5-parse-symbol` | `symbol` | CVE-2022-46175 affects `JSON5.parse` |
+| `ejs-renderfile-symbol` | `symbol` | CVE-2022-29078 affects `ejs.renderFile` |
+| `held-out-import-only` | `import` | express open redirect advisory not in the curated dataset |
 | `held-out-not-imported` | `not_imported` | same held-out advisory, package not imported |
 | `not-imported` | `not_imported` | curated advisory, package not imported |
 | `no-source-unknown` | `unknown` | no source files inspected |
@@ -40,18 +44,18 @@ recorded OSV responses. No network is used.
 ## Results
 
 ```
-cases:                 12
-findings:              12
-expected findings:     12
-matched:               12
+cases:                 16
+findings:              16
+expected findings:     16
+matched:               16
 false positives:       0
-reachability exact:    12/12 (100.0%)
+reachability exact:    16/16 (100.0%)
 precision:             100.0%
 recall:                100.0%
-actionable findings:   6/12 (50.0%)
+actionable findings:   9/16 (56.2%)
 ```
 
-The corpus is balanced: half of the expected findings are intentionally
+The corpus is balanced: almost half of the expected findings are intentionally
 non-actionable (`not_used`, `not_imported`, `unknown`, `import`). The
 `actionable findings` ratio is therefore a regression signal, not a claim about
 real-world noise reduction.
