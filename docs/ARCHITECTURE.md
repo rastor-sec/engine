@@ -2,7 +2,7 @@
 
 ## Goals
 
-`rastro` must be able to analyze a repository **for real**: detect what
+`rastor` must be able to analyze a repository **for real**: detect what
 dependencies it uses, which of them are vulnerable, whether those vulnerabilities
 are reachable, and whether secrets are exposed — producing artifacts that a
 security engineer would trust.
@@ -48,7 +48,7 @@ security engineer would trust.
 | `internal/reachability` | Static heuristic: is a vulnerable package imported by the codebase? |
 | `internal/engine` | Orchestration: stages, parallelism, timeouts, progress events, diffs. |
 | `internal/report` | JSON report and CycloneDX 1.5 writers. |
-| `cmd/rastro` | CLI entrypoint. |
+| `cmd/rastor` | CLI entrypoint. |
 
 ## Design decisions
 

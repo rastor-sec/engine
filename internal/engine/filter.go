@@ -1,6 +1,6 @@
 package engine
 
-import "github.com/rastro-sec/engine/internal/model"
+import "github.com/rastor-sec/engine/internal/model"
 
 // FilterReport keeps only the findings whose fingerprint is in keep and
 // recomputes the summary counters. It is used for baseline (PR) mode, where

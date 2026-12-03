@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // sarifLog is a SARIF 2.1.0 document.
@@ -71,7 +71,7 @@ func SARIF(findings []model.Finding, engineVersion string) ([]byte, error) {
 			RuleID:       ruleID(f),
 			Level:        sarifLevel(f.Severity),
 			Message:      sarifMessage{Text: f.Title},
-			Fingerprints: map[string]string{"rastro/v1": f.Fingerprint},
+			Fingerprints: map[string]string{"rastor/v1": f.Fingerprint},
 			Properties:   sarifProperties(f),
 		}
 		if file, ok := f.Evidence["file"].(string); ok && file != "" {
@@ -90,9 +90,9 @@ func SARIF(findings []model.Finding, engineVersion string) ([]byte, error) {
 		Version: "2.1.0",
 		Runs: []sarifRun{{
 			Tool: sarifTool{Driver: sarifDriver{
-				Name:           "rastro",
+				Name:           "rastor",
 				Version:        engineVersion,
-				InformationURI: "https://github.com/rastro-sec/engine",
+				InformationURI: "https://github.com/rastor-sec/engine",
 			}},
 			Results: results,
 		}},

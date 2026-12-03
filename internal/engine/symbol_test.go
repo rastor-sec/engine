@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rastro-sec/engine/internal/govulncheck"
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/govulncheck"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func goFinding(purl string) model.Finding {

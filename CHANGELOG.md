@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.2.0] - 2026-12-03
+
+The engine is now **Rastor**. Every public identifier moved in this release; it
+is a breaking change for existing installations.
+
+### Changed (breaking)
+
+- Go module path `github.com/rastro-sec/engine` → `github.com/rastor-sec/engine`.
+- CLI binary `rastro` → `rastor`. Install with
+  `go install github.com/rastor-sec/engine/cmd/rastor@latest`.
+- Docker image and GitHub Action moved to `ghcr.io/rastor-sec/engine` and
+  `rastor-sec/engine`.
+- Policy file `.rastro.yml` → `.rastor.yml`.
+- Environment variables `RASTRO_*` → `RASTOR_*`.
+- SARIF driver `rastro` and fingerprints `rastro/v1` → `rastor` and `rastor/v1`;
+  existing baselines must be regenerated.
+- CycloneDX vendor, tool name and root `bom-ref` now use Rastor.
+
+### Added
+
+- `docs/release-notes/v0.2.0.md` with the rename and migration notes.
+
 ## [0.1.0] - 2026-12-03
 
 First public release: a supply-chain analysis engine with symbol-level
@@ -28,7 +50,7 @@ reachability, exploit intelligence and CI policy gates.
 
 ### Policy and CI
 
-- `.rastro.yml` policies: severity gates, reachable-only gates and fingerprint
+- `.rastor.yml` policies: severity gates, reachable-only gates and fingerprint
   suppressions with a mandatory reason and an optional expiry date.
 - Baseline (PR) mode: only findings introduced since a previous report can fail
   the gate; exit code 1 when the policy blocks the scan.
@@ -51,4 +73,5 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
-[0.1.0]: https://github.com/rastro-sec/engine/releases/tag/v0.1.0
+[0.2.0]: https://github.com/rastor-sec/engine/releases/tag/v0.2.0
+[0.1.0]: https://github.com/rastor-sec/engine/releases/tag/v0.1.0

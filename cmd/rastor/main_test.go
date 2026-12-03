@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rastro-sec/engine/internal/engine"
+	"github.com/rastor-sec/engine/internal/engine"
 )
 
 // fakeOSV answers the two-step OSV protocol for lodash 4.17.20.
@@ -66,7 +66,7 @@ func setupEnv(t *testing.T, osvURL string) {
 	t.Setenv("THREAT_INTEL_ENABLED", "false")
 	t.Setenv("GOVULNCHECK_ENABLED", "false")
 	t.Setenv("JS_SYMBOLS_ENABLED", "false")
-	t.Setenv("RASTRO_WORK_DIR", t.TempDir())
+	t.Setenv("RASTOR_WORK_DIR", t.TempDir())
 }
 
 // writeProject creates a minimal npm project with a vulnerable lodash.
@@ -168,7 +168,7 @@ func TestRunScanPolicyGate(t *testing.T) {
 	srv := fakeOSV(t)
 	setupEnv(t, srv.URL)
 	root := writeProject(t, "")
-	policyPath := filepath.Join(t.TempDir(), ".rastro.yml")
+	policyPath := filepath.Join(t.TempDir(), ".rastor.yml")
 	if err := os.WriteFile(policyPath, []byte("version: 1\nfail_on: [high]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestRunScanPolicyPasses(t *testing.T) {
 	srv := fakeOSV(t)
 	setupEnv(t, srv.URL)
 	root := writeProject(t, "")
-	policyPath := filepath.Join(t.TempDir(), ".rastro.yml")
+	policyPath := filepath.Join(t.TempDir(), ".rastor.yml")
 	if err := os.WriteFile(policyPath, []byte("version: 1\nfail_on: [critical]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

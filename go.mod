@@ -1,4 +1,4 @@
-module github.com/rastro-sec/engine
+module github.com/rastor-sec/engine
 
 go 1.27
 

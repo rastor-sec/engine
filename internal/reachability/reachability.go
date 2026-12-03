@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/rastro-sec/engine/internal/model"
-	"github.com/rastro-sec/engine/internal/pathfilter"
+	"github.com/rastor-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/pathfilter"
 )
 
 // Analyzer inspects a workspace for imports.
@@ -41,7 +41,7 @@ func New(maxFiles int, maxFileBytes int64) *Analyzer {
 // ignoredDirs are never traversed during source inspection.
 var ignoredDirs = map[string]bool{
 	".git": true, "node_modules": true, "vendor": true, ".venv": true,
-	"venv": true, "__pycache__": true, ".rastro-work": true, ".gomodcache": true,
+	"venv": true, "__pycache__": true, ".rastor-work": true, ".gomodcache": true,
 	".gocache": true, ".gopath": true, ".pnpm-store": true, "dist": true,
 	"build": true, "target": true, "coverage": true,
 }

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func sampleInventory() model.Inventory {
@@ -96,7 +96,7 @@ func TestCycloneDXDependencyGraph(t *testing.T) {
 		t.Errorf("root bom-ref: %q", doc.Metadata.Component.BomRef)
 	}
 	graph := map[string][]string{}
-	known := map[string]bool{"urn:rastro:application": true}
+	known := map[string]bool{"urn:rastor:application": true}
 	for _, d := range doc.Dependencies {
 		known[d.Ref] = true
 		graph[d.Ref] = d.DependsOn

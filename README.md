@@ -1,20 +1,20 @@
-# Rastro
+# Rastor
 
-[![CI](https://github.com/rastro-sec/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rastro-sec/engine/actions/workflows/ci.yml)
-[![Release](https://github.com/rastro-sec/engine/actions/workflows/release.yml/badge.svg)](https://github.com/rastro-sec/engine/actions/workflows/release.yml)
-[![Go version](https://img.shields.io/github/go-mod/go-version/rastro-sec/engine)](go.mod)
+[![CI](https://github.com/rastor-sec/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rastor-sec/engine/actions/workflows/ci.yml)
+[![Release](https://github.com/rastor-sec/engine/actions/workflows/release.yml/badge.svg)](https://github.com/rastor-sec/engine/actions/workflows/release.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/rastor-sec/engine)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **The safe path through your supply chain.**
 
-Rastro is a self-contained software supply-chain analysis engine for npm, pnpm,
+Rastor is a self-contained software supply-chain analysis engine for npm, pnpm,
 yarn, Go and PyPI projects. It finds the vulnerabilities that actually matter:
 it matches dependencies against OSV with real CVSS v3.1 scores, proves whether
 vulnerable code is reachable at symbol level (Go and JS/TS), enriches findings
 with EPSS and CISA KEV, and turns all of it into standard artifacts — JSON,
 SARIF 2.1.0 and CycloneDX 1.5 SBOMs with a real dependency graph.
 
-## Why Rastro
+## Why Rastor
 
 - **Symbol-level reachability, not just imports.** A lodash CVE that only
   affects `_.template` is reachable when you call `template` (priority 100) and
@@ -22,7 +22,7 @@ SARIF 2.1.0 and CycloneDX 1.5 SBOMs with a real dependency graph.
 - **Prioritization security teams recognize.** CVSS v3.1, FIRST EPSS and the
   CISA KEV catalog are combined with directness and reachability into a 0–100
   priority.
-- **A gate, not a report.** `.rastro.yml` policies, fingerprint suppressions
+- **A gate, not a report.** `.rastor.yml` policies, fingerprint suppressions
   with an expiry date, and baseline mode that gates only on findings introduced
   by the change. Exit code 1 when the policy blocks the scan.
 - **Auditable by design.** Only package coordinates and CVE identifiers leave
@@ -33,18 +33,18 @@ SARIF 2.1.0 and CycloneDX 1.5 SBOMs with a real dependency graph.
 
 ```bash
 # CLI
-go install github.com/rastro-sec/engine/cmd/rastro@latest
-rastro scan --path . --format json --out report.json
+go install github.com/rastor-sec/engine/cmd/rastor@latest
+rastor scan --path . --format json --out report.json
 
 # Docker
-docker run --rm -v "$PWD:/src" ghcr.io/rastro-sec/engine:latest scan --path /src
+docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 ```
 
 ```yaml
 # GitHub Action
-- uses: rastro-sec/engine@v0.1.0
+- uses: rastor-sec/engine@v0.2.0
   with:
-    policy: .rastro.yml
+    policy: .rastor.yml
     upload-sarif: 'true'
 ```
 
@@ -55,7 +55,7 @@ scan continues with an explicit warning.
 
 ## Status
 
-Current release: **v0.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.2.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -87,7 +87,7 @@ CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
 - `make test` runs 19 packages; `make race` runs them with the race detector.
 - Coverage is gated at 75% in CI (measured 78.9% including the PostgreSQL
   integration tests); the core packages are between 67% and 94%.
-- `cmd/rastro` has end-to-end CLI tests: JSON/CycloneDX output, invalid
+- `cmd/rastor` has end-to-end CLI tests: JSON/CycloneDX output, invalid
   input, policy gate pass/fail, baseline mode and comma-separated excludes.
 - Fuzz targets cover CVSS vectors, every lockfile parser and the JS/TS
   tokenizer; their seed corpus runs with the normal test suite.
@@ -149,7 +149,7 @@ of the dependency inventory yet and are therefore not reported.
 ## SBOM dependency graph (stage 9)
 
 The CycloneDX output now carries a real graph: every component has a
-`bom-ref` (its PURL), the application root is `urn:rastro:application`,
+`bom-ref` (its PURL), the application root is `urn:rastor:application`,
 and `dependencies` lists each node with its `dependsOn` children. Edges are
 reconstructed from lockfiles (package-lock v1/v2/v3, pnpm, yarn v1) and only
 emitted when both ends are inventoried, so the graph has no dangling
@@ -161,7 +161,7 @@ Policies turn a scan into a merge gate. Findings are accepted only with a
 reason and an optional expiry; an expired suppression stops working.
 
 ```yaml
-# .rastro.yml
+# .rastor.yml
 version: 1
 fail_on: [critical]            # always block these severities
 fail_on_reachable: [high]      # block these only when the code is reachable
@@ -173,10 +173,10 @@ ignore:
 
 ```bash
 # Gate a change: exit code 1 when the policy blocks the scan.
-rastro scan --path . --policy .rastro.yml --out report.json
+rastor scan --path . --policy .rastor.yml --out report.json
 
 # PR mode: only findings introduced since the baseline can fail the gate.
-rastro scan --path . --policy .rastro.yml --baseline main-report.json
+rastor scan --path . --policy .rastor.yml --baseline main-report.json
 ```
 
 The JSON report gains a `policy` object with `passed`, `blocking`, `ignored`
@@ -190,11 +190,11 @@ self-migrates on startup.
 
 ```bash
 # Environment
-RASTRO_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
-RASTRO_API_ADDR=:8080
-RASTRO_API_TOKEN=optional-bearer-token
+RASTOR_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
+RASTOR_API_ADDR=:8080
+RASTOR_API_TOKEN=optional-bearer-token
 
-rastro serve
+rastor serve
 ```
 
 | Method | Path | Description |
@@ -212,7 +212,7 @@ rastro serve
 
 Findings are deduplicated per target by fingerprint (`first_seen_at` /
 `last_seen_at` are maintained), so repeated scans converge instead of
-duplicating rows. When `RASTRO_API_TOKEN` is set, every `/v1` route requires
+duplicating rows. When `RASTOR_API_TOKEN` is set, every `/v1` route requires
 `Authorization: Bearer <token>`.
 
 ## Usage (current stage)
@@ -222,10 +222,10 @@ duplicating rows. When `RASTRO_API_TOKEN` is set, every `/v1` route requires
 make build
 
 # Inventory a repository and print a JSON report
-./bin/rastro scan --path /path/to/repo --format json
+./bin/rastor scan --path /path/to/repo --format json
 
 # Produce a CycloneDX 1.5 SBOM
-./bin/rastro scan --path /path/to/repo --format cyclonedx --out sbom.json
+./bin/rastor scan --path /path/to/repo --format cyclonedx --out sbom.json
 ```
 
 ## Development

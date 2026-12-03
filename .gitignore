@@ -13,9 +13,9 @@ coverage.out
 
 # Engine work directories (scan caches)
 .engine-work/
-.rastro-work/
+.rastor-work/
 **/.engine-work/
-**/.rastro-work/
+**/.rastor-work/
 
 # Local configuration
 .env

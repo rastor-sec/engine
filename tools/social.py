@@ -53,8 +53,8 @@ small = font("segoeui.ttf", 20)
 label = font("seguisb.ttf", 22)
 
 # Wordmark
-d.text((80, 132), "rastro", font=bold, fill=WHITE)
-word_w = d.textlength("rastro", font=bold)
+d.text((80, 132), "rastor", font=bold, fill=WHITE)
+word_w = d.textlength("rastor", font=bold)
 d.ellipse([80 + word_w + 14, 132 + 96, 80 + word_w + 34, 132 + 116], fill=CYAN)
 
 # Tagline and features
@@ -64,8 +64,8 @@ d.text((84, 408), "SARIF 2.1.0  ·  CycloneDX SBOM with dependency graph  ·  CI
 d.text((84, 444), "MIT licensed  ·  runs in your CI  ·  no source code leaves the machine", font=feature, fill=DIM)
 
 # Footer and version
-d.text((84, 566), "github.com/rastro-sec/engine", font=small, fill=FAINT)
-d.text((W - 84 - d.textlength("v0.1.0", font=label), 60), "v0.1.0", font=label, fill=FAINT)
+d.text((84, 566), "github.com/rastor-sec/engine", font=small, fill=FAINT)
+d.text((W - 84 - d.textlength("v0.2.0", font=label), 60), "v0.2.0", font=label, fill=FAINT)
 
 img.save("docs/assets/social-preview.png", optimize=True)
 print("saved docs/assets/social-preview.png")

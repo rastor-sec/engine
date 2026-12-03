@@ -19,7 +19,7 @@ jobs:
       - uses: ./
         with:
           path: .
-          policy: .rastro.yml
+          policy: .rastor.yml
           sarif-file: appsec-results.sarif
           upload-sarif: 'true'
           exclude: 'examples,internal/manifests/testdata'

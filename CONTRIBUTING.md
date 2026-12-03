@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to improve rastro.
+Thanks for taking the time to improve rastor.
 
 ## Prerequisites
 

@@ -9,15 +9,15 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
-    -o /out/rastro ./cmd/rastro
+    -o /out/rastor ./cmd/rastor
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
-COPY --from=build /out/rastro /usr/local/bin/rastro
+COPY --from=build /out/rastor /usr/local/bin/rastor
 
 USER nonroot:nonroot
 EXPOSE 8080
 
 # Secrets scanning needs a Gitleaks binary: mount it and set GITLEAKS_PATH.
-ENTRYPOINT ["/usr/local/bin/rastro"]
+ENTRYPOINT ["/usr/local/bin/rastor"]
 CMD ["serve"]

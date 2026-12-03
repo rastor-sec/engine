@@ -4,7 +4,7 @@ VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 build:
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/rastro ./cmd/rastro
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/rastor ./cmd/rastor
 
 test:
 	go test ./...
@@ -23,13 +23,13 @@ fmt:
 	gofmt -w .
 
 run:
-	go run ./cmd/rastro scan --path .
+	go run ./cmd/rastor scan --path .
 
 clean:
 	rm -rf bin coverage.out
 
 docker:
-	docker build --build-arg VERSION=$(VERSION) -t rastro:$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) -t rastor:$(VERSION) .
 
 # Validates the release configuration locally (requires goreleaser).
 release-check:

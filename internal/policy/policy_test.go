@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func finding(fp string, sev model.Severity, reachable *bool) model.Finding {
@@ -22,7 +22,7 @@ func finding(fp string, sev model.Severity, reachable *bool) model.Finding {
 
 func writePolicy(t *testing.T, content string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), ".rastro.yml")
+	path := filepath.Join(t.TempDir(), ".rastor.yml")
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}

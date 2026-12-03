@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/model"
-	"github.com/rastro-sec/engine/internal/pathfilter"
+	"github.com/rastor-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/pathfilter"
 )
 
 // defaultTimeout bounds a single Gitleaks execution.
@@ -73,7 +73,7 @@ type reportEntry struct {
 // engine's own work directory.
 var defaultIgnoredDirs = []string{
 	".gomodcache", ".gocache", ".gopath", ".npm-cache", ".pnpm-store",
-	"node_modules", "vendor", ".venv", "venv", "__pycache__", ".rastro-work",
+	"node_modules", "vendor", ".venv", "venv", "__pycache__", ".rastor-work",
 	".git",
 }
 

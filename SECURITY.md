@@ -5,9 +5,9 @@
 Do not open a public issue for security problems. Send a private report to the
 maintainers (replace this address before publishing the project):
 
-    security@rastro.example
+    security@rastor.example
 
-Include the version (`rastro version`), the platform, a minimal
+Include the version (`rastor version`), the platform, a minimal
 reproduction and the impact you expect. You will receive an acknowledgement as
 soon as possible; this is a best-effort process run by the maintainers.
 

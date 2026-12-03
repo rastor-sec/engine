@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // extractEdges recovers dependency-to-dependency edges from a lockfile.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rastro-sec/engine/internal/config"
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/config"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func writeFile(t *testing.T, root, rel, content string) {

@@ -1,4 +1,4 @@
-// Package main implements the rastro CLI.
+// Package main implements the rastor CLI.
 package main
 
 import (
@@ -15,18 +15,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/api"
-	"github.com/rastro-sec/engine/internal/config"
-	"github.com/rastro-sec/engine/internal/engine"
-	"github.com/rastro-sec/engine/internal/manifests"
-	"github.com/rastro-sec/engine/internal/model"
-	"github.com/rastro-sec/engine/internal/policy"
-	"github.com/rastro-sec/engine/internal/report"
-	"github.com/rastro-sec/engine/internal/store"
+	"github.com/rastor-sec/engine/internal/api"
+	"github.com/rastor-sec/engine/internal/config"
+	"github.com/rastor-sec/engine/internal/engine"
+	"github.com/rastor-sec/engine/internal/manifests"
+	"github.com/rastor-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/policy"
+	"github.com/rastor-sec/engine/internal/report"
+	"github.com/rastor-sec/engine/internal/store"
 )
 
 // version is the engine version, injectable at build time with -ldflags.
-var version = "0.1.0"
+var version = "0.2.0"
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")
@@ -67,15 +67,15 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Fprint(os.Stderr, `rastro — software supply-chain analysis engine
+	fmt.Fprint(os.Stderr, `rastor — software supply-chain analysis engine
 
 Usage:
-  rastro scan      Analyze a repository (inventory + vulnerabilities + secrets)
-  rastro serve     Run the HTTP API (requires PostgreSQL)
-  rastro version   Print the engine version
-  rastro help      Show this help
+  rastor scan      Analyze a repository (inventory + vulnerabilities + secrets)
+  rastor serve     Run the HTTP API (requires PostgreSQL)
+  rastor version   Print the engine version
+  rastor help      Show this help
 
-Run "rastro scan --help" or "rastro serve --help" for options.
+Run "rastor scan --help" or "rastor serve --help" for options.
 `)
 }
 
@@ -93,7 +93,7 @@ func runScan(ctx context.Context, args []string) error {
 	noJSSymbols := fs.Bool("no-js-symbols", false, "disable JS/TS symbol usage analysis")
 	compare := fs.String("compare", "", "previous JSON report to diff against")
 	baseline := fs.String("baseline", "", "previous JSON report; gate only on findings new since it")
-	policyPath := fs.String("policy", "", "policy file (.rastro.yml); exits 1 when the gate fails")
+	policyPath := fs.String("policy", "", "policy file (.rastor.yml); exits 1 when the gate fails")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable or comma-separated)", func(v string) error {
 		for _, prefix := range strings.Split(v, ",") {
@@ -105,7 +105,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: rastro scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--no-js-symbols] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: rastor scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--no-js-symbols] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -206,7 +206,7 @@ func runScan(ctx context.Context, args []string) error {
 			return fmt.Errorf("render cyclonedx: %w", err)
 		}
 		summary = func() {
-			fmt.Fprintf(os.Stderr, "rastro %s\n", version)
+			fmt.Fprintf(os.Stderr, "rastor %s\n", version)
 			fmt.Fprintf(os.Stderr, "manifests:    %d\n", len(inventory.Manifests))
 			fmt.Fprintf(os.Stderr, "dependencies: %d\n", len(inventory.Dependencies))
 			for _, w := range warnings {
@@ -236,7 +236,7 @@ func runScan(ctx context.Context, args []string) error {
 }
 
 func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, pol *policy.Result) {
-	fmt.Fprintf(os.Stderr, "rastro %s\n", version)
+	fmt.Fprintf(os.Stderr, "rastor %s\n", version)
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
 	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
 	if stats.Reachable > 0 {
@@ -289,10 +289,10 @@ func readReport(path string) (engine.Report, error) {
 // runServe starts the HTTP API backed by PostgreSQL.
 func runServe(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "", "listen address (default RASTRO_API_ADDR)")
+	addr := fs.String("addr", "", "listen address (default RASTOR_API_ADDR)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: rastro serve [--addr :8080]")
-		fmt.Fprintln(os.Stderr, "Environment: RASTRO_DATABASE_URL, RASTRO_API_ADDR, RASTRO_API_TOKEN")
+		fmt.Fprintln(os.Stderr, "Usage: rastor serve [--addr :8080]")
+		fmt.Fprintln(os.Stderr, "Environment: RASTOR_DATABASE_URL, RASTOR_API_ADDR, RASTOR_API_TOKEN")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -318,7 +318,7 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	fmt.Fprintf(os.Stderr, "rastro %s listening on %s\n", version, *addr)
+	fmt.Fprintf(os.Stderr, "rastor %s listening on %s\n", version, *addr)
 
 	select {
 	case <-ctx.Done():

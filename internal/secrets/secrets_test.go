@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 func TestNormalizeRedactsSecretValues(t *testing.T) {

@@ -74,7 +74,7 @@ independently.
 
 ## Stage 8 — Policy engine (done)
 
-- `.rastro.yml` with `fail_on`, `fail_on_reachable` and fingerprint
+- `.rastor.yml` with `fail_on`, `fail_on_reachable` and fingerprint
   suppressions (reason required, optional expiry; expired rules stop hiding).
 - `--policy` exits 1 on blocking findings; `--baseline` gates only on findings
   new since a previous report (PR mode).
@@ -139,7 +139,7 @@ of the dependency inventory yet and are therefore not reported.
 
 - Composite action: install a release, scan, upload SARIF; policy and baseline
   inputs.
-- Repository `.rastro.yml` and a manual self-scan workflow (dogfooded).
+- Repository `.rastor.yml` and a manual self-scan workflow (dogfooded).
 - `docs/CI.md` covers baselines, exit codes, suppressions and optional tools.
 
 ## Stage 15 — Quality (done)

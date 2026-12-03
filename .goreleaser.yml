@@ -1,11 +1,11 @@
 version: 2
 
-project_name: rastro
+project_name: rastor
 
 builds:
-  - id: rastro
-    main: ./cmd/rastro
-    binary: rastro
+  - id: rastor
+    main: ./cmd/rastor
+    binary: rastor
     env:
       - CGO_ENABLED=0
     ldflags:

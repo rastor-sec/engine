@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/cvss"
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/cvss"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // detailCacheKey prefixes detail entries in the shared cache.
@@ -304,7 +304,7 @@ func (c *Client) postWithRetry(ctx context.Context, path string, payload []byte,
 			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "rastro")
+		req.Header.Set("User-Agent", "rastor")
 		return req, nil
 	}, out)
 }
@@ -317,7 +317,7 @@ func (c *Client) getWithRetry(ctx context.Context, url string, out any) error {
 			return nil, err
 		}
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", "rastro")
+		req.Header.Set("User-Agent", "rastor")
 		return req, nil
 	}, out)
 }

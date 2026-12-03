@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // Severities accepted in policy files.
@@ -22,7 +22,7 @@ var validSeverities = map[string]bool{
 	"critical": true, "high": true, "medium": true, "low": true, "info": true,
 }
 
-// Policy is the declarative gate configuration (.rastro.yml).
+// Policy is the declarative gate configuration (.rastor.yml).
 type Policy struct {
 	Version int `yaml:"version"`
 	// FailOn lists severities that block the gate when present.

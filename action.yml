@@ -1,6 +1,6 @@
-name: 'Rastro scan'
-description: 'Supply-chain scan with Rastro: dependencies, secrets, reachability, policy gate and SARIF upload'
-author: 'Rastro'
+name: 'Rastor scan'
+description: 'Supply-chain scan with Rastor: dependencies, secrets, reachability, policy gate and SARIF upload'
+author: 'Rastor'
 branding:
   icon: 'shield'
   color: 'blue'
@@ -11,7 +11,7 @@ inputs:
     required: false
     default: '.'
   policy:
-    description: 'Policy file (.rastro.yml). When set, the step fails if the gate fails'
+    description: 'Policy file (.rastor.yml). When set, the step fails if the gate fails'
     required: false
     default: ''
   baseline:
@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'true'
   version:
-    description: 'rastro release to install (tag, for example v0.1.0) or "latest"'
+    description: 'rastor release to install (tag, for example v0.2.0) or "latest"'
     required: false
     default: 'latest'
   exclude:
@@ -43,7 +43,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install rastro
+    - name: Install rastor
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
@@ -65,19 +65,19 @@ runs:
 
         version="$INPUT_VERSION"
         if [ "$version" = "latest" ]; then
-          version=$(curl -sSfL https://api.github.com/repos/rastro-sec/engine/releases/latest \
+          version=$(curl -sSfL https://api.github.com/repos/rastor-sec/engine/releases/latest \
             | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
         fi
         if [ -z "$version" ]; then
-          echo "Could not resolve an rastro release" >&2
+          echo "Could not resolve an rastor release" >&2
           exit 1
         fi
         tag="$version"
         clean="${version#v}"
 
-        install_dir="$RUNNER_TEMP/rastro"
+        install_dir="$RUNNER_TEMP/rastor"
         mkdir -p "$install_dir"
-        url="https://github.com/rastro-sec/engine/releases/download/${tag}/rastro_${clean}_${os}_${arch}.tar.gz"
+        url="https://github.com/rastor-sec/engine/releases/download/${tag}/rastor_${clean}_${os}_${arch}.tar.gz"
         echo "Installing $url"
         curl -sSfL "$url" | tar -xz -C "$install_dir"
         echo "$install_dir" >> "$GITHUB_PATH"
@@ -107,7 +107,7 @@ runs:
             fi
           done
         fi
-        rastro "${args[@]}"
+        rastor "${args[@]}"
 
     - name: Upload SARIF
       if: ${{ inputs.upload-sarif == 'true' }}

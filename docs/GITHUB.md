@@ -1,6 +1,6 @@
 # Repository copy for GitHub
 
-Ready-to-paste assets for the `rastro-sec/engine` repository.
+Ready-to-paste assets for the `rastor-sec/engine` repository.
 
 ## About (description)
 
@@ -17,13 +17,13 @@ Shorter alternative:
 
 One-liner for talks and social bios:
 
-> Rastro — the safe path through your supply chain.
+> Rastor — the safe path through your supply chain.
 
 ## Website
 
 Use the documentation site or the repository pages:
 
-    https://rastro-sec.dev
+    https://rastor-sec.dev
 
 If the domain is not registered yet, leave the field empty; do not point it to a
 placeholder.
@@ -56,12 +56,12 @@ placeholder.
 Upload `docs/assets/social-preview.png` (1280x640) in **Settings → General →
 Social preview**. Suggested alt text:
 
-> Rastro — the safe path through your supply chain. Supply-chain analysis with
+> Rastor — the safe path through your supply chain. Supply-chain analysis with
 > symbol-level reachability, EPSS/KEV prioritization and CI policy gates.
 
 ## Organization avatar
 
-Upload `docs/assets/logo.png` (512x512) as the `rastro-sec` organization avatar.
+Upload `docs/assets/logo.png` (512x512) as the `rastor-sec` organization avatar.
 GitHub crops avatars to a circle; the mark is centered and safe.
 
 Both images are regenerated with:
@@ -72,36 +72,36 @@ python tools/social.py
 
 ## Repository settings checklist
 
-- [ ] Create the `rastro-sec` organization and the `engine` repository.
+- [ ] Create the `rastor-sec` organization and the `engine` repository.
 - [ ] Set the About description and the 20 topics above.
 - [ ] Upload the social preview image.
 - [ ] Enable Discussions and Issues.
 - [ ] Publish the security policy (`SECURITY.md`) and the contributing guide.
 - [ ] Protect `main`: require the CI workflow, no force pushes.
 - [ ] Enable Dependabot alerts and security updates.
-- [ ] Publish the `v0.1.0` release using the text in
-      `docs/release-notes/v0.1.0.md`.
+- [ ] Publish the `v0.2.0` release using the text in
+      `docs/release-notes/v0.2.0.md`.
 - [ ] Verify the release assets (six archives plus `checksums.txt`) and the
-      `ghcr.io/rastro-sec/engine` image.
+      `ghcr.io/rastor-sec/engine` image.
 - [ ] Optionally list the action in the GitHub Marketplace (the manifest already
       declares name, description and branding).
 
 ## Release title
 
-    v0.1.0 — symbol-level reachability, EPSS/KEV and CI gates
+    v0.2.0 — Rastor: symbol-level reachability, EPSS/KEV and CI gates
 
 ## Repository name
 
-`engine` keeps the URL short (`rastro-sec/engine`) while the product name is
-Rastro. The binary, Docker image and Action are `rastro`.
+`engine` keeps the URL short (`rastor-sec/engine`) while the product name is
+Rastor. The binary, Docker image and Action are `rastor`.
 
 ## If the organization name changes
 
-Replace `rastro-sec` with the chosen handle in:
+Replace `rastor-sec` with the chosen handle in:
 
 - `go.mod` (module path) and every Go import;
 - `README.md`, `docs/*`, `action.yml`, `.github/workflows/*`;
 - `CHANGELOG.md` release links.
 
-`make test` and the self-scan (`rastro scan --path . --policy .rastro.yml`)
+`make test` and the self-scan (`rastor scan --path . --policy .rastor.yml`)
 verify the change.

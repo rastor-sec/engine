@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/rastro-sec/engine/internal/model"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // Options controls SBOM rendering.
@@ -65,7 +65,7 @@ type component struct {
 }
 
 // rootBomRef identifies the application component in the dependency graph.
-const rootBomRef = "urn:rastro:application"
+const rootBomRef = "urn:rastor:application"
 
 // CycloneDX renders the inventory as a CycloneDX 1.5 SBOM.
 //
@@ -132,8 +132,8 @@ func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 		Metadata: bomMetadata{
 			Timestamp: now().UTC().Format(time.RFC3339),
 			Tools: []bomTool{{
-				Vendor:  "Rastro",
-				Name:    "rastro",
+				Vendor:  "Rastor",
+				Name:    "rastor",
 				Version: engineVersion,
 			}},
 			Component: &bomComponentRef{Type: "application", Name: inv.Path, BomRef: rootBomRef},
