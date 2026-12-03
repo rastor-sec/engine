@@ -16,6 +16,12 @@ coverage.out
 *.local
 .engine-work/
 
+# Scan artifacts produced during manual verification
+real-scan.json
+v1.json
+v2.json
+report.sarif
+
 # OS
 .DS_Store
 Thumbs.db
