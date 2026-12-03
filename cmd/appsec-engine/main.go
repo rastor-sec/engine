@@ -19,12 +19,16 @@ import (
 	"github.com/appsecuy/engine/internal/engine"
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
+	"github.com/appsecuy/engine/internal/policy"
 	"github.com/appsecuy/engine/internal/report"
 	"github.com/appsecuy/engine/internal/store"
 )
 
 // version is the engine version, injectable at build time with -ldflags.
 var version = "0.1.0"
+
+// errGateFailed signals that the policy gate rejected the scan.
+var errGateFailed = errors.New("policy gate failed")
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -41,6 +45,9 @@ func main() {
 		fmt.Println(version)
 	case "scan":
 		if err := runScan(ctx, args[1:]); err != nil {
+			if errors.Is(err, errGateFailed) {
+				os.Exit(1)
+			}
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
@@ -82,6 +89,8 @@ func runScan(ctx context.Context, args []string) error {
 	noSecrets := fs.Bool("no-secrets", false, "disable secret scanning with Gitleaks")
 	noThreatIntel := fs.Bool("no-threat-intel", false, "disable EPSS/KEV enrichment")
 	compare := fs.String("compare", "", "previous JSON report to diff against")
+	baseline := fs.String("baseline", "", "previous JSON report; gate only on findings new since it")
+	policyPath := fs.String("policy", "", "policy file (.appsec.yml); exits 1 when the gate fails")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable)", func(v string) error {
 		if v != "" {
@@ -90,7 +99,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--no-cache] [--no-secrets] [--no-threat-intel] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -110,6 +119,7 @@ func runScan(ctx context.Context, args []string) error {
 
 	var artifact []byte
 	var summary func() // prints the human summary on stderr
+	gateFailed := false
 	switch *format {
 	case "json", "sarif":
 		eng := engine.New(cfg)
@@ -136,6 +146,30 @@ func runScan(ctx context.Context, args []string) error {
 			diff := engine.DiffReports(previous, result)
 			result.Diff = &diff
 		}
+		if *baseline != "" {
+			previous, err := readReport(*baseline)
+			if err != nil {
+				return fmt.Errorf("read baseline report: %w", err)
+			}
+			diff := engine.DiffReports(previous, result)
+			keep := make(map[string]bool, len(diff.New))
+			for _, fp := range diff.New {
+				keep[fp] = true
+			}
+			result = engine.FilterReport(result, keep)
+			result.Diff = &diff
+		}
+		if *policyPath != "" {
+			p, err := policy.Load(*policyPath)
+			if err != nil {
+				return err
+			}
+			evaluated := policy.Evaluate(p, result.Findings, time.Now())
+			result.Policy = &evaluated
+			if !evaluated.Passed {
+				gateFailed = true
+			}
+		}
 		if *format == "sarif" {
 			artifact, err = report.SARIF(result.Findings, version)
 			if err != nil {
@@ -148,7 +182,7 @@ func runScan(ctx context.Context, args []string) error {
 			}
 		}
 		summary = func() {
-			printScanSummary(result.Stats, result.Warnings, result.Diff)
+			printScanSummary(result.Stats, result.Warnings, result.Diff, result.Policy)
 		}
 	case "cyclonedx":
 		inventory, warnings, err := manifests.Analyze(*path, excludes, cfg.MaxFileBytes)
@@ -183,10 +217,13 @@ func runScan(ctx context.Context, args []string) error {
 	if !*quiet {
 		summary()
 	}
+	if gateFailed {
+		return fmt.Errorf("%w: see the policy summary", errGateFailed)
+	}
 	return nil
 }
 
-func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff) {
+func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, pol *policy.Result) {
 	fmt.Fprintf(os.Stderr, "appsec-engine %s\n", version)
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
 	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
@@ -210,6 +247,14 @@ func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff) 
 	if diff != nil {
 		fmt.Fprintf(os.Stderr, "diff: new %d, resolved %d, persistent %d\n",
 			len(diff.New), len(diff.Resolved), len(diff.Persistent))
+	}
+	if pol != nil {
+		status := "PASSED"
+		if !pol.Passed {
+			status = "FAILED"
+		}
+		fmt.Fprintf(os.Stderr, "policy: %s (blocking %d, ignored %d, expired %d)\n",
+			status, len(pol.Blocking), len(pol.Ignored), len(pol.Expired))
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", w)

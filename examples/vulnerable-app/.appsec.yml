@@ -1,0 +1,7 @@
+# Example policy for the vulnerable example app.
+# Any critical finding blocks the gate; high findings block when the vulnerable
+# code is reachable from the project sources.
+version: 1
+fail_on: [critical]
+fail_on_reachable: [high]
+ignore: []

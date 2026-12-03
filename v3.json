@@ -1,0 +1,1127 @@
+{
+  "inventory": {
+    "path": "C:\\Users\\z4d3s\\Desktop\\Workspace\\AppSecUY\\tools\\engine-verify\\vulnerable-app",
+    "generated_at": "2026-12-03T02:52:51.5195418Z",
+    "manifests": [
+      "package-lock.json",
+      "package.json"
+    ],
+    "dependencies": [
+      {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "direct": true,
+        "file_path": "package-lock.json",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      {
+        "ecosystem": "npm",
+        "name": "express",
+        "version": "4.16.0",
+        "direct": true,
+        "file_path": "package-lock.json",
+        "purl": "pkg:npm/express@4.16.0"
+      },
+      {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.20",
+        "direct": true,
+        "file_path": "package-lock.json",
+        "purl": "pkg:npm/lodash@4.17.20"
+      },
+      {
+        "ecosystem": "npm",
+        "name": "minimist",
+        "version": "1.2.0",
+        "direct": true,
+        "file_path": "package-lock.json",
+        "purl": "pkg:npm/minimist@1.2.0"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "fingerprint": "210491f438d81d98fcd2a619db7d2f01",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-xvch-5gv4-984h in minimist 1.2.0",
+      "description": "Prototype Pollution in minimist",
+      "severity": "critical",
+      "priority": 82,
+      "external_refs": [
+        "CVE-2021-44906",
+        "GHSA-xvch-5gv4-984h"
+      ],
+      "cvss_score": 9.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "fix_version": "1.2.6",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "minimist",
+        "version": "1.2.0",
+        "purl": "pkg:npm/minimist@1.2.0"
+      },
+      "reachable": false,
+      "epss": 0.04581,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.2.6",
+        "package": "minimist",
+        "version": "1.2.0"
+      }
+    },
+    {
+      "fingerprint": "c64b45476062acfddae13bdc9c1aebc8",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-35jh-r3h4-6jhm in lodash 4.17.20",
+      "description": "Command Injection in lodash",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2021-23337",
+        "GHSA-35jh-r3h4-6jhm"
+      ],
+      "cvss_score": 7.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "fix_version": "4.17.21",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.20",
+        "purl": "pkg:npm/lodash@4.17.20"
+      },
+      "reachable": true,
+      "epss": 0.20608,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.17.21",
+        "package": "lodash",
+        "version": "4.17.20"
+      }
+    },
+    {
+      "fingerprint": "519b3d7f2d9ff4f619504d9170f13628",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-3g43-6gmg-66jw in axios 0.21.0",
+      "description": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-44495",
+        "GHSA-3g43-6gmg-66jw"
+      ],
+      "cvss_score": 7,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:L",
+      "fix_version": "1.15.2",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00854,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.2",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "584ab3a369617ecdbca4e4840886c3de",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-43fc-jf86-j433 in axios 0.21.0",
+      "description": "Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-25639",
+        "GHSA-43fc-jf86-j433"
+      ],
+      "cvss_score": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "fix_version": "1.13.5",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.02759,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.13.5",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "baf6bd238a7efffb63ab8f27b0384ffd",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-62hf-57xw-28j9 in axios 0.21.0",
+      "description": "Axios: unbounded recursion in toFormData causes DoS via deeply nested request data",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-42039",
+        "GHSA-62hf-57xw-28j9"
+      ],
+      "cvss_score": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00802,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "8ec16e33fd1c38ccf82653b9c6592cdf",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-6chq-wfr3-2hj9 in axios 0.21.0",
+      "description": "Axios: Header Injection via Prototype Pollution",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-42035",
+        "GHSA-6chq-wfr3-2hj9"
+      ],
+      "cvss_score": 7.4,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00417,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "8140f45c933c772e60cc234c4942666d",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-cph5-m8f7-6c5x in axios 0.21.0",
+      "description": "axios Inefficient Regular Expression Complexity vulnerability",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2021-3749",
+        "GHSA-cph5-m8f7-6c5x"
+      ],
+      "cvss_score": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "fix_version": "0.21.2",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.08515,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "0.21.2",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "225fd59cfba3399ce8eb5b97f7a49d96",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-hfxv-24rg-xrqf in axios 0.21.0",
+      "description": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-44496",
+        "GHSA-hfxv-24rg-xrqf"
+      ],
+      "cvss_score": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "fix_version": "1.16.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.05337,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.16.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "1b58d1ef6d3480c81d549964625fcf10",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-j5f8-grm9-p9fc in axios 0.21.0",
+      "description": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-44486",
+        "GHSA-j5f8-grm9-p9fc"
+      ],
+      "cvss_score": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "fix_version": "1.16.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00552,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.16.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "1d2e3662ea9e928e3baa95bfd620217a",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-jr5f-v2jv-69x6 in axios 0.21.0",
+      "description": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2025-27152",
+        "GHSA-jr5f-v2jv-69x6"
+      ],
+      "fix_version": "1.8.2",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00792,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.8.2",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "71cec4180317462d74c61c99337abe60",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-p92q-9vqr-4j8v in axios 0.21.0",
+      "description": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-44487",
+        "GHSA-p92q-9vqr-4j8v"
+      ],
+      "fix_version": "1.16.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00689,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.16.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "3c1444e4b5f9446080ec66fcaf178da4",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-pf86-5x62-jrwf in axios 0.21.0",
+      "description": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-42033",
+        "GHSA-pf86-5x62-jrwf"
+      ],
+      "cvss_score": 7.4,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00899,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "5800084d6e3fbcac97963cdd71794431",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-pjwm-pj3p-43mv in axios 0.21.0",
+      "description": "axios's shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypass (incomplete fix for CVE-2025-62718)",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-44492",
+        "GHSA-pjwm-pj3p-43mv"
+      ],
+      "cvss_score": 8.6,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N",
+      "fix_version": "1.16.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.1228,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.16.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "d1a67a507178563e0fe660b05eabeaf7",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-pmwg-cvhr-8vh7 in axios 0.21.0",
+      "description": "Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-42043",
+        "GHSA-pmwg-cvhr-8vh7"
+      ],
+      "cvss_score": 7.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00724,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "71d5159777f57e52a586c3752586ba17",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-r5fr-rjxr-66jc in lodash 4.17.20",
+      "description": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "severity": "high",
+      "priority": 100,
+      "external_refs": [
+        "CVE-2026-4800",
+        "GHSA-r5fr-rjxr-66jc"
+      ],
+      "cvss_score": 8.1,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "fix_version": "4.18.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.20",
+        "purl": "pkg:npm/lodash@4.17.20"
+      },
+      "reachable": true,
+      "epss": 0.03067,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.18.0",
+        "package": "lodash",
+        "version": "4.17.20"
+      }
+    },
+    {
+      "fingerprint": "88b256b017228e027283c26dd5fac722",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-29mw-wpgm-hmr9 in lodash 4.17.20",
+      "description": "Regular Expression Denial of Service (ReDoS) in lodash",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2020-28500",
+        "GHSA-29mw-wpgm-hmr9"
+      ],
+      "cvss_score": 5.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+      "fix_version": "4.17.21",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.20",
+        "purl": "pkg:npm/lodash@4.17.20"
+      },
+      "reachable": true,
+      "epss": 0.07424,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.17.21",
+        "package": "lodash",
+        "version": "4.17.20"
+      }
+    },
+    {
+      "fingerprint": "9f0dad3cff3a6d6eb7aeb16f6e3d5f2c",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-3p68-rc4w-qgx5 in axios 0.21.0",
+      "description": "Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2025-62718",
+        "GHSA-3p68-rc4w-qgx5"
+      ],
+      "cvss_score": 4.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N",
+      "fix_version": "1.15.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.01234,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "19dc934a183966df60dc308495c03a4e",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-4w2v-q235-vp99 in axios 0.21.0",
+      "description": "Axios vulnerable to Server-Side Request Forgery",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2020-28168",
+        "GHSA-4w2v-q235-vp99"
+      ],
+      "cvss_score": 5.9,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "fix_version": "0.21.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.02359,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "0.21.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "0e17ff52c1d3d3d954e003d924312576",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-5c9x-8gcm-mpgx in axios 0.21.0",
+      "description": "Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-42034",
+        "GHSA-5c9x-8gcm-mpgx"
+      ],
+      "cvss_score": 5.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.0034,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "03a3c01ada33417ed89e536fc44fd0a6",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-7q8q-rj6j-mhjq in axios 0.21.0",
+      "description": "Axios: Nested axios option objects can consume polluted prototype values",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-67319",
+        "GHSA-7q8q-rj6j-mhjq"
+      ],
+      "fix_version": "0.33.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00238,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "0.33.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "a67b1386b7cde4169f85612611414679",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-898c-q2cr-xwhg in axios 0.21.0",
+      "description": "axios has DoS \u0026 Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-44490",
+        "GHSA-898c-q2cr-xwhg"
+      ],
+      "cvss_score": 4.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:L",
+      "fix_version": "1.16.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00283,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.16.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "a0201e76008a8be62aa1c01a0170a3d5",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-fvcv-3m26-pcqx in axios 0.21.0",
+      "description": "Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-40175",
+        "GHSA-fvcv-3m26-pcqx"
+      ],
+      "cvss_score": 4.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N",
+      "fix_version": "1.15.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.02023,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "975ecff734e429154b848e18af7a7c51",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-m7pr-hjqh-92cm in axios 0.21.0",
+      "description": "Axios: no_proxy bypass via IP alias allows SSRF",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-42038",
+        "GHSA-m7pr-hjqh-92cm"
+      ],
+      "cvss_score": 6.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:N/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00336,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "4d8e889b1a12d31b15fd8f327d0da0f9",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-mmx7-hfxf-jppx in axios 0.21.0",
+      "description": "Axios: Prototype pollution gadgets can alter axios request construction",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-67316",
+        "GHSA-mmx7-hfxf-jppx"
+      ],
+      "fix_version": "1.18.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00367,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.18.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "86261e501e939e2862778a60062439fc",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-vf2m-468p-8v99 in axios 0.21.0",
+      "description": "Axios: HTTP adapter streamed responses bypass maxContentLength",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-42036",
+        "GHSA-vf2m-468p-8v99"
+      ],
+      "cvss_score": 5.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.0034,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "b495da7d79e31cb63190a6ffc1515cf3",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-w9j2-pvgh-6h63 in axios 0.21.0",
+      "description": "Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-42041",
+        "GHSA-w9j2-pvgh-6h63"
+      ],
+      "cvss_score": 4.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00617,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "adc9df9cfdec00a5743115dd6a60498b",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-wf5p-g6vw-rhxx in axios 0.21.0",
+      "description": "Axios Cross-Site Request Forgery Vulnerability",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2023-45857",
+        "GHSA-wf5p-g6vw-rhxx"
+      ],
+      "cvss_score": 6.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N",
+      "fix_version": "1.6.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00729,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.6.0",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "f2044452230539572e16ce901672f929",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-xx6v-rp6x-q39c in axios 0.21.0",
+      "description": "Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2026-42042",
+        "GHSA-xx6v-rp6x-q39c"
+      ],
+      "cvss_score": 5.4,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00193,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    },
+    {
+      "fingerprint": "3e4edd31014a8ea659ed81f8b8a4d3c1",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-xxjr-mmjv-4gpg in lodash 4.17.20",
+      "description": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+      "severity": "medium",
+      "priority": 69,
+      "external_refs": [
+        "CVE-2025-13465",
+        "GHSA-xxjr-mmjv-4gpg"
+      ],
+      "cvss_score": 6.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L",
+      "fix_version": "4.17.23",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.20",
+        "purl": "pkg:npm/lodash@4.17.20"
+      },
+      "reachable": true,
+      "epss": 0.01823,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.17.23",
+        "package": "lodash",
+        "version": "4.17.20"
+      }
+    },
+    {
+      "fingerprint": "7db62cdd957ea23af6b25f49a825aa0f",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-qw6h-vgh9-j6wx in express 4.16.0",
+      "description": "express vulnerable to XSS via response.redirect()",
+      "severity": "medium",
+      "priority": 45,
+      "external_refs": [
+        "CVE-2024-43796",
+        "GHSA-qw6h-vgh9-j6wx"
+      ],
+      "cvss_score": 5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:L",
+      "fix_version": "4.20.0",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "express",
+        "version": "4.16.0",
+        "purl": "pkg:npm/express@4.16.0"
+      },
+      "reachable": false,
+      "epss": 0.00486,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.20.0",
+        "package": "express",
+        "version": "4.16.0"
+      }
+    },
+    {
+      "fingerprint": "88d8797f32ef5c67a425bcbed0d8c616",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-rv95-896h-c2vc in express 4.16.0",
+      "description": "Express.js Open Redirect in malformed URLs",
+      "severity": "medium",
+      "priority": 45,
+      "external_refs": [
+        "CVE-2024-29041",
+        "GHSA-rv95-896h-c2vc"
+      ],
+      "cvss_score": 6.1,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+      "fix_version": "4.19.2",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "express",
+        "version": "4.16.0",
+        "purl": "pkg:npm/express@4.16.0"
+      },
+      "reachable": false,
+      "epss": 0.00786,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "4.19.2",
+        "package": "express",
+        "version": "4.16.0"
+      }
+    },
+    {
+      "fingerprint": "3c8b6d0bfe35dc3d90e0cdef0a61a09d",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-vh95-rmgr-6w4m in minimist 1.2.0",
+      "description": "Prototype Pollution in minimist",
+      "severity": "medium",
+      "priority": 45,
+      "external_refs": [
+        "CVE-2020-7598",
+        "GHSA-vh95-rmgr-6w4m"
+      ],
+      "cvss_score": 5.6,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L",
+      "fix_version": "0.2.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "minimist",
+        "version": "1.2.0",
+        "purl": "pkg:npm/minimist@1.2.0"
+      },
+      "reachable": false,
+      "epss": 0.01931,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "0.2.1",
+        "package": "minimist",
+        "version": "1.2.0"
+      }
+    },
+    {
+      "fingerprint": "074f3302f56185dc5a0c7870adda1ff7",
+      "source": "sca",
+      "type": "vulnerable_dependency",
+      "title": "GHSA-xhjh-pmcv-23jw in axios 0.21.0",
+      "description": "Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams",
+      "severity": "low",
+      "priority": 37,
+      "external_refs": [
+        "CVE-2026-42040",
+        "GHSA-xhjh-pmcv-23jw"
+      ],
+      "cvss_score": 3.7,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N",
+      "fix_version": "1.15.1",
+      "tool_version": "osv",
+      "package": {
+        "ecosystem": "npm",
+        "name": "axios",
+        "version": "0.21.0",
+        "purl": "pkg:npm/axios@0.21.0"
+      },
+      "reachable": true,
+      "epss": 0.00199,
+      "evidence": {
+        "ecosystem": "npm",
+        "file": "package-lock.json",
+        "fixed_version": "1.15.1",
+        "package": "axios",
+        "version": "0.21.0"
+      }
+    }
+  ],
+  "warnings": [
+    "secrets scanning skipped: gitleaks binary not found at \"gitleaks\""
+  ],
+  "stats": {
+    "dependencies": 4,
+    "findings": 33,
+    "by_severity": {
+      "critical": 1,
+      "high": 14,
+      "low": 1,
+      "medium": 17
+    },
+    "by_source": {
+      "sca": 33
+    },
+    "reachable_findings": 29,
+    "kev_findings": 0,
+    "epss_high": 0,
+    "duration_ms": 34,
+    "osv_queries": 4
+  },
+  "policy": {
+    "passed": true,
+    "blocking": [],
+    "ignored": [
+      {
+        "fingerprint": "210491f438d81d98fcd2a619db7d2f01",
+        "reason": "Aceptado temporalmente por el equipo",
+        "expires_at": "2099-12-31",
+        "expired": false
+      }
+    ]
+  }
+}

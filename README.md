@@ -23,7 +23,36 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 5 | Engine orchestration: parallel scanners, progress events, diffs | done |
 | 6 | Persistence (PostgreSQL) and HTTP API | done |
 | 7 | EPSS and KEV exploit intelligence | done |
-| 8 | Policy engine: gates, suppressions, CI baseline | planned |
+| 8 | Policy engine: gates, suppressions, CI baseline | done |
+| 9 | Dependency graph in SBOM (CycloneDX dependson) | planned |
+
+## Policies and CI gates (stage 8)
+
+Policies turn a scan into a merge gate. Findings are accepted only with a
+reason and an optional expiry; an expired suppression stops working.
+
+```yaml
+# .appsec.yml
+version: 1
+fail_on: [critical]            # always block these severities
+fail_on_reachable: [high]      # block these only when the code is reachable
+ignore:
+  - fingerprint: "210491f4..." # from the findings output
+    reason: "Accepted risk, tracked in JIRA-123"
+    expires_at: "2027-01-31"
+```
+
+```bash
+# Gate a change: exit code 1 when the policy blocks the scan.
+appsec-engine scan --path . --policy .appsec.yml --out report.json
+
+# PR mode: only findings introduced since the baseline can fail the gate.
+appsec-engine scan --path . --policy .appsec.yml --baseline main-report.json
+```
+
+The JSON report gains a `policy` object with `passed`, `blocking`, `ignored`
+and `expired` (suppressions whose expiry date passed and no longer hide the
+finding). `--compare` and `--baseline` both use the fingerprint-based diff.
 
 ## HTTP API (stage 6)
 

@@ -1,0 +1,37 @@
+package engine
+
+import "github.com/appsecuy/engine/internal/model"
+
+// FilterReport keeps only the findings whose fingerprint is in keep and
+// recomputes the summary counters. It is used for baseline (PR) mode, where
+// only findings introduced by the change may fail the gate.
+func FilterReport(report Report, keep map[string]bool) Report {
+	filtered := make([]model.Finding, 0, len(keep))
+	for _, f := range report.Findings {
+		if keep[f.Fingerprint] {
+			filtered = append(filtered, f)
+		}
+	}
+	report.Findings = filtered
+	report.Stats.Findings = len(filtered)
+	report.Stats.BySeverity = countSeverity(filtered)
+	report.Stats.BySource = countSource(filtered)
+	reachable, kev, epssHigh := 0, 0, 0
+	for _, f := range filtered {
+		if f.Reachable != nil && *f.Reachable {
+			reachable++
+		}
+		if f.KEV {
+			kev++
+		}
+		if f.EPSS != nil && *f.EPSS >= 0.5 {
+			epssHigh++
+		}
+	}
+	report.Stats.Reachable = reachable
+	report.Stats.KEVFindings = kev
+	report.Stats.EPSSHigh = epssHigh
+	// A filtered report is not comparable with a full scan anymore.
+	report.Diff = nil
+	return report
+}

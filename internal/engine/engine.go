@@ -17,6 +17,7 @@ import (
 	"github.com/appsecuy/engine/internal/manifests"
 	"github.com/appsecuy/engine/internal/model"
 	"github.com/appsecuy/engine/internal/osv"
+	"github.com/appsecuy/engine/internal/policy"
 	"github.com/appsecuy/engine/internal/reachability"
 	"github.com/appsecuy/engine/internal/secrets"
 	"github.com/appsecuy/engine/internal/threatintel"
@@ -30,6 +31,8 @@ type Report struct {
 	Stats     Stats           `json:"stats"`
 	// Diff is set when the report is compared with a previous scan.
 	Diff *Diff `json:"diff,omitempty"`
+	// Policy is set when the report is evaluated against a policy file.
+	Policy *policy.Result `json:"policy,omitempty"`
 }
 
 // ProgressEvent is emitted while a scan advances.
