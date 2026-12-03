@@ -30,9 +30,10 @@ type Scanner struct {
 	Path string
 	// Timeout bounds one execution.
 	Timeout time.Duration
-	// WorkDir is where the report and generated config are written. It must be
+	// WorkDir is where the private report directory is created. It must be
 	// writable; scanned sources may be read-only (CI checkouts). Defaults to a
-	// temporary directory when empty.
+	// temporary directory when empty. The report and generated config live in a
+	// 0700 subdirectory that is removed after parsing.
 	WorkDir string
 
 	versionOnce sync.Once
@@ -89,40 +90,18 @@ func (s *Scanner) Run(ctx context.Context, workDir string, excludes []string) ([
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 
-	reportDir := s.WorkDir
-	removeReportDir := false
-	if reportDir == "" {
-		dir, err := os.MkdirTemp("", "appsec-gitleaks-*")
-		if err != nil {
-			return nil, fmt.Errorf("gitleaks work dir: %w", err)
-		}
-		reportDir = dir
-		removeReportDir = true
-	} else if err := os.MkdirAll(reportDir, 0o755); err != nil {
-		return nil, fmt.Errorf("gitleaks work dir: %w", err)
+	reportDir, cleanup, err := newReportDir(s.WorkDir)
+	if err != nil {
+		return nil, err
 	}
-	if removeReportDir {
-		defer os.RemoveAll(reportDir)
-	}
-	stamp := time.Now().UnixNano()
-	reportPath := filepath.Join(reportDir, fmt.Sprintf("gitleaks-%d-report.json", stamp))
-	configPath := filepath.Join(reportDir, fmt.Sprintf("gitleaks-%d-config.toml", stamp))
-	_ = os.Remove(reportPath)
-	_ = os.Remove(configPath)
-	defer os.Remove(reportPath)
-	defer os.Remove(configPath)
+	defer cleanup()
+	reportPath := filepath.Join(reportDir, "report.json")
+	configPath := filepath.Join(reportDir, "gitleaks.toml")
 	if err := writeAllowlistConfig(configPath, excludes); err != nil {
 		return nil, fmt.Errorf("gitleaks config: %w", err)
 	}
 
-	cmd := exec.CommandContext(ctx, s.Path, "detect",
-		"--source", workDir,
-		"--no-git",
-		"--config", configPath,
-		"--report-format", "json",
-		"--report-path", reportPath,
-		"--exit-code", "0",
-	)
+	cmd := exec.CommandContext(ctx, s.Path, gitleaksArgs(workDir, configPath, reportPath)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -133,6 +112,9 @@ func (s *Scanner) Run(ctx context.Context, workDir string, excludes []string) ([
 	}
 	s.resolveVersion(ctx)
 
+	// Gitleaks may create the report with the process umask; tighten it before
+	// reading. The containing directory is already 0700.
+	_ = os.Chmod(reportPath, 0o600)
 	data, err := os.ReadFile(reportPath)
 	if err != nil {
 		return nil, fmt.Errorf("gitleaks report not readable: %w", err)
@@ -160,6 +142,41 @@ func (s *Scanner) resolveVersion(ctx context.Context) {
 	})
 }
 
+// newReportDir creates a private (0700) directory for the Gitleaks report and
+// config, under workDir when provided or under the system temp directory
+// otherwise. The returned cleanup removes it and everything inside.
+func newReportDir(workDir string) (string, func(), error) {
+	if workDir != "" {
+		if err := os.MkdirAll(workDir, 0o755); err != nil {
+			return "", nil, fmt.Errorf("gitleaks work dir: %w", err)
+		}
+	}
+	dir, err := os.MkdirTemp(workDir, "gitleaks-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("gitleaks report dir: %w", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		os.RemoveAll(dir)
+		return "", nil, fmt.Errorf("gitleaks report dir permissions: %w", err)
+	}
+	return dir, func() { os.RemoveAll(dir) }, nil
+}
+
+// gitleaksArgs builds the detect invocation. --redact=100 keeps secret values
+// out of the report file itself; the parser ignores them in any case.
+func gitleaksArgs(workDir, configPath, reportPath string) []string {
+	return []string{
+		"detect",
+		"--source", workDir,
+		"--no-git",
+		"--config", configPath,
+		"--report-format", "json",
+		"--report-path", reportPath,
+		"--exit-code", "0",
+		"--redact=100",
+	}
+}
+
 // writeAllowlistConfig generates a Gitleaks config that extends the default
 // rules with a path allowlist covering excludes and standard cache dirs.
 func writeAllowlistConfig(path string, excludes []string) error {
@@ -169,7 +186,7 @@ func writeAllowlistConfig(path string, excludes []string) error {
 	prefixes = append(prefixes, ".gitleaks-config.toml")
 	filter := pathfilter.New(prefixes)
 	content := "[extend]\nuseDefault = true\n\n[allowlist]\npaths = [\n  '" + filter.Regex() + "',\n]\n"
-	return os.WriteFile(path, []byte(content), 0o644)
+	return os.WriteFile(path, []byte(content), 0o600)
 }
 
 // normalize converts report entries into findings with redacted evidence.

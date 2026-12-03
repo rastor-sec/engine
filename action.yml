@@ -1,5 +1,5 @@
 name: 'Rastor scan'
-description: 'Supply-chain scan with Rastor: dependencies, secrets, reachability, policy gate and SARIF upload'
+description: 'Supply-chain scan with Rastor: dependencies, optional secrets and reachability, policy gate and SARIF upload'
 author: 'Rastor'
 branding:
   icon: 'shield'
@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'true'
   version:
-    description: 'rastor release to install (tag, for example v0.2.0) or "latest"'
+    description: 'rastor release to install (tag, for example v0.2.1) or "latest"'
     required: false
     default: 'latest'
   exclude:
@@ -110,7 +110,7 @@ runs:
         rastor "${args[@]}"
 
     - name: Upload SARIF
-      if: ${{ inputs.upload-sarif == 'true' }}
+      if: ${{ always() && inputs.upload-sarif == 'true' }}
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ inputs.sarif-file }}

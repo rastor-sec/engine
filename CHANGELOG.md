@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.2.1] - 2026-12-03
+
+### Fixed
+
+- Gitleaks now runs with `--redact=100`, and its report and generated config live
+  in a private 0700 directory that is removed after parsing. Secret values no
+  longer pass through a shared work directory.
+- The GitHub Action uploads SARIF even when the policy gate fails
+  (`if: always()`), so a blocked pull request still gets code-scanning results.
+- The Action description no longer implies that Gitleaks and govulncheck are
+  bundled; both remain optional and are auto-detected from `PATH`.
+
 ## [0.2.0] - 2026-12-03
 
 The engine is now **Rastor**. Every public identifier moved in this release; it
@@ -73,5 +85,6 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.2.1]: https://github.com/rastor-sec/engine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rastor-sec/engine/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rastor-sec/engine/releases/tag/v0.1.0

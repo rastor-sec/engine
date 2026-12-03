@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: rastor-sec/engine@v0.2.0
+      - uses: rastor-sec/engine@v0.2.1
         with:
           path: .
           policy: .rastor.yml
@@ -39,6 +39,11 @@ Inputs:
 | `version` | `latest` | Release tag to install |
 | `exclude` | - | Comma-separated relative path prefixes to skip |
 
+The Action installs only Rastor. Gitleaks and govulncheck are auto-detected from
+`PATH`; install them in the job when you want secret scanning and Go
+symbol-level reachability. The SARIF upload runs with `if: always()`, so code
+scanning still receives results when the policy gate fails.
+
 ## Pull request mode with a baseline
 
 Store a report on the main branch, then gate only on findings introduced by the
@@ -56,7 +61,7 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: rastor-sec/engine@v0.2.0
+- uses: rastor-sec/engine@v0.2.1
   with:
     path: .
     policy: .rastor.yml

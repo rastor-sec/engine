@@ -3,6 +3,7 @@ package ci
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -121,6 +122,9 @@ func TestActionManifest(t *testing.T) {
 		last := action.Runs.Steps[len(action.Runs.Steps)-1]
 		if _, ok := last["uses"]; !ok {
 			t.Error("last step must upload SARIF with a uses action")
+		}
+		if condition, _ := last["if"].(string); !strings.Contains(condition, "always()") {
+			t.Error("SARIF upload must run even when the gate fails (if: always())")
 		}
 	}
 }

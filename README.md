@@ -42,7 +42,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.2.0
+- uses: rastor-sec/engine@v0.2.1
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -55,7 +55,7 @@ scan continues with an explicit warning.
 
 ## Status
 
-Current release: **v0.2.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.2.1** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.

@@ -65,7 +65,7 @@ d.text((84, 444), "MIT licensed  ·  runs in your CI  ·  no source code leaves 
 
 # Footer and version
 d.text((84, 566), "github.com/rastor-sec/engine", font=small, fill=FAINT)
-d.text((W - 84 - d.textlength("v0.2.0", font=label), 60), "v0.2.0", font=label, fill=FAINT)
+d.text((W - 84 - d.textlength("v0.2.1", font=label), 60), "v0.2.1", font=label, fill=FAINT)
 
 img.save("docs/assets/social-preview.png", optimize=True)
 print("saved docs/assets/social-preview.png")

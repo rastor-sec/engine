@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -129,6 +130,57 @@ func TestAllowlistConfig(t *testing.T) {
 	}
 }
 
+func TestGitleaksArgsRedact(t *testing.T) {
+	args := gitleaksArgs("/work", "/tmp/config.toml", "/tmp/report.json")
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--redact=100") {
+		t.Fatalf("gitleaks args must redact all secret values: %s", joined)
+	}
+	if !strings.Contains(joined, "--exit-code 0") {
+		t.Fatalf("gitleaks must not fail the process on findings: %s", joined)
+	}
+}
+
+func TestReportDirIsPrivateAndCleaned(t *testing.T) {
+	parent := t.TempDir()
+	dir, cleanup, err := newReportDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(dir) != parent {
+		t.Fatalf("report dir must live under the work dir: %s", dir)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm&0o077 != 0 {
+			t.Fatalf("report dir must be private, got %o", perm)
+		}
+	}
+	cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("report dir must be removed after the scan, stat err: %v", err)
+	}
+}
+
+func TestAllowlistConfigIsPrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gitleaks.toml")
+	if err := writeAllowlistConfig(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm&0o077 != 0 {
+			t.Fatalf("config must be private, got %o", perm)
+		}
+	}
+}
+
 // TestRunWithRealGitleaks exercises the runner end-to-end when a Gitleaks
 // binary is provided via GITLEAKS_PATH.
 func TestRunWithRealGitleaks(t *testing.T) {
@@ -157,6 +209,22 @@ func TestRunWithRealGitleaks(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(workDir, ".gitleaks-report.json")); !os.IsNotExist(err) {
 		t.Fatal("the raw report (with secret values) must be removed after parsing")
+	}
+	entries, err := os.ReadDir(workDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "gitleaks-") {
+			t.Fatalf("private report directory left behind: %s", entry.Name())
+		}
+	}
+	raw, err := json.Marshal(findings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "5f4dcc3b5aa765d61d8327deb882cf99") {
+		t.Fatal("secret material leaked into the findings")
 	}
 	_ = fmt.Sprint(findings[0].Title)
 }

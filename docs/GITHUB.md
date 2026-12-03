@@ -79,8 +79,8 @@ python tools/social.py
 - [ ] Publish the security policy (`SECURITY.md`) and the contributing guide.
 - [ ] Protect `main`: require the CI workflow, no force pushes.
 - [ ] Enable Dependabot alerts and security updates.
-- [ ] Publish the `v0.2.0` release using the text in
-      `docs/release-notes/v0.2.0.md`.
+- [ ] Publish the `v0.2.1` release using the text in
+      `docs/release-notes/v0.2.1.md`.
 - [ ] Verify the release assets (six archives plus `checksums.txt`) and the
       `ghcr.io/rastor-sec/engine` image.
 - [ ] Optionally list the action in the GitHub Marketplace (the manifest already
@@ -88,7 +88,7 @@ python tools/social.py
 
 ## Release title
 
-    v0.2.0 — Rastor: symbol-level reachability, EPSS/KEV and CI gates
+    v0.2.1 — redacted secret reports and SARIF on gate failure
 
 ## Repository name
 
