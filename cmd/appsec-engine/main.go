@@ -80,6 +80,7 @@ func runScan(ctx context.Context, args []string) error {
 	quiet := fs.Bool("quiet", false, "suppress the summary on stderr")
 	noCache := fs.Bool("no-cache", false, "bypass the OSV lookup cache")
 	noSecrets := fs.Bool("no-secrets", false, "disable secret scanning with Gitleaks")
+	noThreatIntel := fs.Bool("no-threat-intel", false, "disable EPSS/KEV enrichment")
 	compare := fs.String("compare", "", "previous JSON report to diff against")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable)", func(v string) error {
@@ -89,7 +90,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--no-cache] [--no-secrets] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--no-cache] [--no-secrets] [--no-threat-intel] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -102,6 +103,9 @@ func runScan(ctx context.Context, args []string) error {
 	cfg := config.Load()
 	if *noSecrets {
 		cfg.SecretsEnabled = false
+	}
+	if *noThreatIntel {
+		cfg.ThreatIntelEnabled = false
 	}
 
 	var artifact []byte
@@ -188,6 +192,9 @@ func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff) 
 	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
 	if stats.Reachable > 0 {
 		fmt.Fprintf(os.Stderr, " (%d reachable)", stats.Reachable)
+	}
+	if stats.KEVFindings > 0 {
+		fmt.Fprintf(os.Stderr, " (%d KEV)", stats.KEVFindings)
 	}
 	fmt.Fprintln(os.Stderr)
 	severities := make([]string, 0, len(stats.BySeverity))

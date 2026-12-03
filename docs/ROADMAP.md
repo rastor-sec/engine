@@ -62,3 +62,12 @@ independently.
 - HTTP API: scans (create/list/get), findings, dependencies, SBOM, SARIF and
   diffs between stored scans; optional bearer-token authentication.
 - Integration tests against a real PostgreSQL instance.
+
+## Stage 7 — Exploit intelligence (done)
+
+- FIRST EPSS client with chunked queries, per-CVE caching and graceful
+  degradation (a failing feed warns, never fails the scan).
+- CISA KEV feed loader with 24h cache; verified live with 1,810 entries.
+- Findings annotated with `epss` and `kev`; priorities escalate KEV hits to at
+  least 95 and EPSS ≥ 0.5 by 15%.
+- `--no-threat-intel` disables enrichment.

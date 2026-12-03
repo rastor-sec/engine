@@ -70,7 +70,60 @@ func testConfig(t *testing.T, osvURL string) config.Config {
 	cfg := config.Default()
 	cfg.OSVAPIBaseURL = osvURL
 	cfg.WorkDir = t.TempDir()
+	// Tests must not depend on external threat-intel feeds.
+	cfg.ThreatIntelEnabled = false
 	return cfg
+}
+
+func TestScanEnrichesWithThreatIntel(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	writeFile(t, root, "package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	osvSrv := fakeOSV(t)
+
+	epssSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]string{{"cve": "CVE-2021-23337", "epss": "0.72"}},
+		})
+	}))
+	t.Cleanup(epssSrv.Close)
+	kevSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"vulnerabilities": []map[string]string{{"cveID": "CVE-2021-23337"}},
+		})
+	}))
+	t.Cleanup(kevSrv.Close)
+
+	cfg := testConfig(t, osvSrv.URL)
+	cfg.ThreatIntelEnabled = true
+	cfg.EPSSAPIBaseURL = epssSrv.URL
+	cfg.KEVFeedURL = kevSrv.URL
+
+	report, err := NewWithCache(cfg, nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	if len(report.Findings) != 1 {
+		t.Fatalf("findings: %d", len(report.Findings))
+	}
+	f := report.Findings[0]
+	if f.EPSS == nil || *f.EPSS != 0.72 {
+		t.Errorf("EPSS: %v", f.EPSS)
+	}
+	if !f.KEV {
+		t.Error("KEV flag must be set")
+	}
+	// 88 (high+direct) -> KEV floor 95 -> EPSS 0.72 escalation 109 -> capped 100.
+	if f.Priority != 100 {
+		t.Errorf("priority: %d", f.Priority)
+	}
+	if report.Stats.KEVFindings != 1 || report.Stats.EPSSHigh != 1 {
+		t.Errorf("stats: %+v", report.Stats)
+	}
 }
 
 func TestScanWarnsWhenGitleaksMissing(t *testing.T) {

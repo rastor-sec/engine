@@ -19,6 +19,7 @@ import (
 	"github.com/appsecuy/engine/internal/osv"
 	"github.com/appsecuy/engine/internal/reachability"
 	"github.com/appsecuy/engine/internal/secrets"
+	"github.com/appsecuy/engine/internal/threatintel"
 )
 
 // Report is the complete result of a scan.
@@ -55,7 +56,11 @@ type Stats struct {
 	BySeverity   map[string]int `json:"by_severity"`
 	BySource     map[string]int `json:"by_source"`
 	// Reachable counts findings whose vulnerable package is imported by the code.
-	Reachable  int   `json:"reachable_findings"`
+	Reachable int `json:"reachable_findings"`
+	// KEVFindings counts findings listed in the CISA KEV catalog.
+	KEVFindings int `json:"kev_findings"`
+	// EPSSHigh counts findings with an EPSS score of at least 0.5.
+	EPSSHigh   int   `json:"epss_high"`
 	DurationMS int64 `json:"duration_ms"`
 	// OSVQueries counts the packages queried, including cache hits.
 	OSVQueries int `json:"osv_queries"`
@@ -67,6 +72,7 @@ type Engine struct {
 	osv     *osv.Client
 	secrets *secrets.Scanner
 	reach   *reachability.Analyzer
+	threat  *threatintel.Enricher
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
@@ -78,12 +84,17 @@ func New(cfg config.Config) *Engine {
 // NewWithCache creates an engine with an explicit OSV cache. Passing a nil
 // cache disables caching.
 func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
-	return &Engine{
+	engine := &Engine{
 		cfg:     cfg,
 		osv:     osv.New(cfg.OSVAPIBaseURL, nil, cfg.OSVBatchSize, cache),
 		secrets: secrets.New(cfg.GitleaksPath, cfg.ToolTimeout),
 		reach:   reachability.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
 	}
+	if cfg.ThreatIntelEnabled {
+		engine.threat = threatintel.New(cfg.EPSSAPIBaseURL, cfg.KEVFeedURL,
+			cfg.WorkDir+"/threatintel", cfg.ThreatIntelTTL)
+	}
+	return engine
 }
 
 // Scan analyzes the repository rooted at root. excludes are relative path
@@ -198,6 +209,22 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			reachableCount++
 		}
 	}
+
+	// Exploit intelligence (EPSS/KEV): best-effort, never fails the scan.
+	if e.threat != nil {
+		progress("threatintel", "enriching with EPSS/KEV")
+		warnings = append(warnings, e.threat.Enrich(ctx, findings)...)
+	}
+
+	kevCount, epssHigh := 0, 0
+	for i := range findings {
+		if findings[i].KEV {
+			kevCount++
+		}
+		if findings[i].EPSS != nil && *findings[i].EPSS >= 0.5 {
+			epssHigh++
+		}
+	}
 	sortFindings(findings)
 	progress("done", fmt.Sprintf("%d findings", len(findings)))
 
@@ -211,6 +238,8 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			BySeverity:   countSeverity(findings),
 			BySource:     countSource(findings),
 			Reachable:    reachableCount,
+			KEVFindings:  kevCount,
+			EPSSHigh:     epssHigh,
 			DurationMS:   time.Since(start).Milliseconds(),
 			OSVQueries:   len(inventory.Dependencies),
 		},

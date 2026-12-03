@@ -8,6 +8,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -45,6 +46,15 @@ type Config struct {
 	APIAddr string
 	// APIToken, when set, is required as a bearer token for the API.
 	APIToken string
+
+	// ThreatIntelEnabled toggles EPSS/KEV enrichment.
+	ThreatIntelEnabled bool
+	// EPSSAPIBaseURL is the FIRST EPSS API base URL.
+	EPSSAPIBaseURL string
+	// KEVFeedURL is the CISA Known Exploited Vulnerabilities feed URL.
+	KEVFeedURL string
+	// ThreatIntelTTL is how long threat-intel responses are cached.
+	ThreatIntelTTL time.Duration
 }
 
 // Default returns the default configuration.
@@ -65,6 +75,11 @@ func Default() Config {
 		DatabaseURL: "postgres://appsu@localhost:5432/appsec_engine?sslmode=disable",
 		APIAddr:     ":8080",
 		APIToken:    "",
+
+		ThreatIntelEnabled: true,
+		EPSSAPIBaseURL:     "https://api.first.org/data/v1",
+		KEVFeedURL:         "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+		ThreatIntelTTL:     24 * time.Hour,
 	}
 }
 
@@ -101,6 +116,13 @@ func LoadFrom(getenv func(string) string) Config {
 		cfg.APIAddr = v
 	}
 	cfg.APIToken = getenv("ENGINE_API_TOKEN")
+	if v := getenv("EPSS_API_BASE_URL"); v != "" {
+		cfg.EPSSAPIBaseURL = strings.TrimRight(v, "/")
+	}
+	if v := getenv("KEV_FEED_URL"); v != "" {
+		cfg.KEVFeedURL = v
+	}
+	cfg.ThreatIntelTTL = duration(getenv("THREAT_INTEL_TTL"), cfg.ThreatIntelTTL)
 	return cfg
 }
 

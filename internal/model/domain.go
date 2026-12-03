@@ -88,6 +88,11 @@ type Finding struct {
 	// Reachable reports whether the vulnerable code is imported by the
 	// project: true/false, nil when unknown.
 	Reachable *bool `json:"reachable,omitempty"`
+	// EPSS is the exploit prediction score (0-1) for the finding's CVE.
+	EPSS *float64 `json:"epss,omitempty"`
+	// KEV reports whether the CVE is listed in the CISA Known Exploited
+	// Vulnerabilities catalog.
+	KEV bool `json:"kev,omitempty"`
 	// Evidence is redacted, reproducible context (file, line, rule).
 	Evidence map[string]any `json:"evidence,omitempty"`
 }
