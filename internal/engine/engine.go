@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/appsecuy/engine/internal/config"
@@ -26,6 +27,25 @@ type Report struct {
 	Findings  []model.Finding `json:"findings"`
 	Warnings  []string        `json:"warnings,omitempty"`
 	Stats     Stats           `json:"stats"`
+	// Diff is set when the report is compared with a previous scan.
+	Diff *Diff `json:"diff,omitempty"`
+}
+
+// ProgressEvent is emitted while a scan advances.
+type ProgressEvent struct {
+	// Phase identifies the pipeline stage (inventory, sca, secrets, reachability, done).
+	Phase   string `json:"phase"`
+	Message string `json:"message"`
+}
+
+// ScanOptions configures a scan.
+type ScanOptions struct {
+	// Path is the repository root.
+	Path string
+	// Excludes are relative path prefixes skipped during discovery.
+	Excludes []string
+	// OnProgress receives pipeline events; it may be nil.
+	OnProgress func(ProgressEvent)
 }
 
 // Stats summarizes a scan.
@@ -69,9 +89,24 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 // Scan analyzes the repository rooted at root. excludes are relative path
 // prefixes skipped during manifest discovery.
 func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Report, error) {
-	start := time.Now()
+	return e.ScanWithOptions(ctx, ScanOptions{Path: root, Excludes: excludes})
+}
 
-	inventory, manifestWarnings, err := manifests.Analyze(root, excludes, e.cfg.MaxFileBytes)
+// ScanWithOptions runs the full pipeline with progress reporting.
+//
+// Inventory runs first (everything else depends on it), then the three
+// independent stages — vulnerability matching, secret scanning and
+// reachability — run concurrently.
+func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report, error) {
+	start := time.Now()
+	progress := func(phase, message string) {
+		if opts.OnProgress != nil {
+			opts.OnProgress(ProgressEvent{Phase: phase, Message: message})
+		}
+	}
+
+	progress("inventory", "discovering manifests")
+	inventory, manifestWarnings, err := manifests.Analyze(opts.Path, opts.Excludes, e.cfg.MaxFileBytes)
 	if err != nil {
 		return Report{}, fmt.Errorf("inventory: %w", err)
 	}
@@ -79,12 +114,63 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 	for _, w := range manifestWarnings {
 		warnings = append(warnings, fmt.Sprintf("%s: %s", w.Path, w.Err))
 	}
+	progress("inventory", fmt.Sprintf("%d dependencies in %d manifests", len(inventory.Dependencies), len(inventory.Manifests)))
 
-	vulns, err := e.osv.Query(ctx, inventory.Dependencies)
-	if err != nil {
+	var (
+		wg           sync.WaitGroup
+		vulns        map[string][]osv.Vulnerability
+		secretSet    []model.Finding
+		reachable    map[string]*bool
+		osvErr       error
+		secretsErr   error
+		reachableErr error
+		mu           sync.Mutex
+	)
+	progress("sca", "querying OSV")
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		v, err := e.osv.Query(ctx, inventory.Dependencies)
+		mu.Lock()
+		vulns, osvErr = v, err
+		mu.Unlock()
+	}()
+
+	if e.cfg.SecretsEnabled && e.secrets.Available() {
+		progress("secrets", "running gitleaks")
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sf, err := e.secrets.Run(ctx, opts.Path)
+			mu.Lock()
+			secretSet, secretsErr = sf, err
+			mu.Unlock()
+		}()
+	} else if e.cfg.SecretsEnabled {
+		warnings = append(warnings, fmt.Sprintf("secrets scanning skipped: gitleaks binary not found at %q", e.cfg.GitleaksPath))
+	}
+
+	progress("reachability", "inspecting imports")
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		r, err := e.reach.Analyze(opts.Path, inventory.Dependencies)
+		mu.Lock()
+		reachable, reachableErr = r, err
+		mu.Unlock()
+	}()
+	wg.Wait()
+
+	if osvErr != nil {
 		// A failed vulnerability lookup must fail the scan: an empty finding set
 		// is indistinguishable from "you are clean", which would be a lie.
-		return Report{}, fmt.Errorf("vulnerability lookup: %w", err)
+		return Report{}, fmt.Errorf("vulnerability lookup: %w", osvErr)
+	}
+	if secretsErr != nil {
+		return Report{}, fmt.Errorf("secrets: %w", secretsErr)
+	}
+	if reachableErr != nil {
+		return Report{}, fmt.Errorf("reachability: %w", reachableErr)
 	}
 
 	var findings []model.Finding
@@ -95,13 +181,8 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			findings = append(findings, buildFinding(dep, v))
 		}
 	}
+	findings = append(findings, secretSet...)
 
-	// Reachability: mark whether the vulnerable package is imported and refine
-	// the priority accordingly (the only signal that needs source inspection).
-	reachable, err := e.reach.Analyze(root, inventory.Dependencies)
-	if err != nil {
-		return Report{}, fmt.Errorf("reachability: %w", err)
-	}
 	reachableCount := 0
 	for i := range findings {
 		if findings[i].Package == nil {
@@ -117,23 +198,10 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			reachableCount++
 		}
 	}
-
-	// Secrets scanning is optional: a missing binary degrades to an explicit
-	// warning instead of silently reporting "no secrets".
-	if e.cfg.SecretsEnabled {
-		if e.secrets.Available() {
-			secretFindings, err := e.secrets.Run(ctx, root)
-			if err != nil {
-				return Report{}, fmt.Errorf("secrets: %w", err)
-			}
-			findings = append(findings, secretFindings...)
-		} else {
-			warnings = append(warnings, fmt.Sprintf("secrets scanning skipped: gitleaks binary not found at %q", e.cfg.GitleaksPath))
-		}
-	}
 	sortFindings(findings)
+	progress("done", fmt.Sprintf("%d findings", len(findings)))
 
-	report := Report{
+	return Report{
 		Inventory: inventory,
 		Findings:  findings,
 		Warnings:  warnings,
@@ -146,8 +214,7 @@ func (e *Engine) Scan(ctx context.Context, root string, excludes []string) (Repo
 			DurationMS:   time.Since(start).Milliseconds(),
 			OSVQueries:   len(inventory.Dependencies),
 		},
-	}
-	return report, nil
+	}, nil
 }
 
 // buildFinding converts an OSV vulnerability for a dependency into a finding.

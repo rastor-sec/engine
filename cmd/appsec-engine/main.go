@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -63,11 +64,12 @@ Run "appsec-engine scan --help" for scan options.
 func runScan(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("scan", flag.ExitOnError)
 	path := fs.String("path", ".", "repository path to analyze")
-	format := fs.String("format", "json", "output format: json (full report) | cyclonedx (inventory SBOM)")
+	format := fs.String("format", "json", "output format: json | sarif | cyclonedx")
 	out := fs.String("out", "", "output file (default: stdout)")
 	quiet := fs.Bool("quiet", false, "suppress the summary on stderr")
 	noCache := fs.Bool("no-cache", false, "bypass the OSV lookup cache")
 	noSecrets := fs.Bool("no-secrets", false, "disable secret scanning with Gitleaks")
+	compare := fs.String("compare", "", "previous JSON report to diff against")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable)", func(v string) error {
 		if v != "" {
@@ -76,7 +78,7 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|cyclonedx] [--out <file>] [--exclude <prefix>]... [--no-cache] [--no-secrets] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: appsec-engine scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--no-cache] [--no-secrets] [--quiet]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -94,21 +96,44 @@ func runScan(ctx context.Context, args []string) error {
 	var artifact []byte
 	var summary func() // prints the human summary on stderr
 	switch *format {
-	case "json":
+	case "json", "sarif":
 		eng := engine.New(cfg)
 		if *noCache {
 			eng = engine.NewWithCache(cfg, nil)
 		}
-		result, err := eng.Scan(ctx, *path, excludes)
+		result, err := eng.ScanWithOptions(ctx, engine.ScanOptions{
+			Path:     *path,
+			Excludes: excludes,
+			OnProgress: func(ev engine.ProgressEvent) {
+				if !*quiet {
+					fmt.Fprintf(os.Stderr, "[%s] %s\n", ev.Phase, ev.Message)
+				}
+			},
+		})
 		if err != nil {
 			return err
 		}
-		artifact, err = report.JSON(result)
-		if err != nil {
-			return fmt.Errorf("render json: %w", err)
+		if *compare != "" {
+			previous, err := readReport(*compare)
+			if err != nil {
+				return fmt.Errorf("read previous report: %w", err)
+			}
+			diff := engine.DiffReports(previous, result)
+			result.Diff = &diff
+		}
+		if *format == "sarif" {
+			artifact, err = report.SARIF(result.Findings, version)
+			if err != nil {
+				return fmt.Errorf("render sarif: %w", err)
+			}
+		} else {
+			artifact, err = report.JSON(result)
+			if err != nil {
+				return fmt.Errorf("render json: %w", err)
+			}
 		}
 		summary = func() {
-			printScanSummary(result.Stats, result.Warnings)
+			printScanSummary(result.Stats, result.Warnings, result.Diff)
 		}
 	case "cyclonedx":
 		inventory, warnings, err := manifests.Analyze(*path, excludes, cfg.MaxFileBytes)
@@ -128,7 +153,7 @@ func runScan(ctx context.Context, args []string) error {
 			}
 		}
 	default:
-		return fmt.Errorf("unsupported format %q (use json or cyclonedx)", *format)
+		return fmt.Errorf("unsupported format %q (use json, sarif or cyclonedx)", *format)
 	}
 
 	if *out == "" {
@@ -146,10 +171,14 @@ func runScan(ctx context.Context, args []string) error {
 	return nil
 }
 
-func printScanSummary(stats engine.Stats, warnings []string) {
+func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff) {
 	fmt.Fprintf(os.Stderr, "appsec-engine %s\n", version)
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
-	fmt.Fprintf(os.Stderr, "findings:     %d\n", stats.Findings)
+	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
+	if stats.Reachable > 0 {
+		fmt.Fprintf(os.Stderr, " (%d reachable)", stats.Reachable)
+	}
+	fmt.Fprintln(os.Stderr)
 	severities := make([]string, 0, len(stats.BySeverity))
 	for sev := range stats.BySeverity {
 		severities = append(severities, sev)
@@ -160,7 +189,24 @@ func printScanSummary(stats engine.Stats, warnings []string) {
 	for _, sev := range severities {
 		fmt.Fprintf(os.Stderr, "  %-8s %d\n", sev, stats.BySeverity[sev])
 	}
+	if diff != nil {
+		fmt.Fprintf(os.Stderr, "diff: new %d, resolved %d, persistent %d\n",
+			len(diff.New), len(diff.Resolved), len(diff.Persistent))
+	}
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
+}
+
+// readReport loads a previously written JSON report for comparison.
+func readReport(path string) (engine.Report, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	var report engine.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		return engine.Report{}, fmt.Errorf("invalid report: %w", err)
+	}
+	return report, nil
 }

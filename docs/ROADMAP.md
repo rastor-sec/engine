@@ -45,11 +45,13 @@ independently.
   when the language's sources were actually inspected.
 - Priority refined: direct +10%, reachable +15%, unreachable -25% (0-100).
 
-## Stage 5 — Engine orchestration
+## Stage 5 — Engine orchestration (done)
 
-- Parallel scanners, per-stage timeouts, progress events.
-- Scan diffs (new / recurring / resolved findings).
-- SARIF output.
+- Inventory first, then SCA, secrets and reachability run concurrently.
+- Progress events: inventory, sca, secrets, reachability, done.
+- Deterministic diffs by fingerprint (new / resolved / persistent); the CLI
+  compares against a previous JSON report with `--compare`.
+- SARIF 2.1.0 output with levels, fingerprints, locations and properties.
 
 ## Stage 6 — Persistence and API
 

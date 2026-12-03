@@ -20,7 +20,7 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 2 | OSV client with CVSS v3.1 scoring and vulnerability enrichment | done |
 | 3 | Secrets scanning (Gitleaks) with redaction and rule metadata | done |
 | 4 | Reachability analysis for vulnerable packages | done |
-| 5 | Engine orchestration: parallel scanners, progress events, diffs | planned |
+| 5 | Engine orchestration: parallel scanners, progress events, diffs | done |
 | 6 | Persistence (PostgreSQL) and HTTP API | planned |
 
 ## Usage (current stage)
