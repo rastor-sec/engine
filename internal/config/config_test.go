@@ -21,7 +21,7 @@ func TestLoadFromOverrides(t *testing.T) {
 		"GITLEAKS_PATH":    "/usr/local/bin/gitleaks",
 		"TOOL_TIMEOUT":     "1m",
 		"SCAN_TIMEOUT":     "5m",
-		"ENGINE_WORK_DIR":  "/tmp/work",
+		"RASTRO_WORK_DIR":  "/tmp/work",
 		"MAX_FILE_BYTES":   "1024",
 		"MAX_SOURCE_FILES": "100",
 	}

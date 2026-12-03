@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/appsecuy/engine/internal/pathfilter"
+	"github.com/rastro/engine/internal/pathfilter"
 )
 
 // Usage is what a project uses from one package.
@@ -124,7 +124,7 @@ var ignoredDirs = map[string]bool{
 	"node_modules": true, ".git": true, "vendor": true, "dist": true,
 	"build": true, "coverage": true, ".next": true, ".nuxt": true,
 	".cache": true, ".pnpm-store": true, ".turbo": true, ".venv": true,
-	"venv": true, "__pycache__": true, ".engine-work": true,
+	"venv": true, "__pycache__": true, ".rastro-work": true,
 }
 
 func isJSSource(name string) bool {

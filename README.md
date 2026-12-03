@@ -1,13 +1,13 @@
-# appsec-engine
+# Rastro
 
-[![CI](https://github.com/appsecuy/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/appsecuy/engine/actions/workflows/ci.yml)
-[![Release](https://github.com/appsecuy/engine/actions/workflows/release.yml/badge.svg)](https://github.com/appsecuy/engine/actions/workflows/release.yml)
+[![CI](https://github.com/rastro/engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rastro/engine/actions/workflows/ci.yml)
+[![Release](https://github.com/rastro/engine/actions/workflows/release.yml/badge.svg)](https://github.com/rastro/engine/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A real, self-contained **software supply-chain analysis engine** for repositories
 in npm, pnpm, yarn, Go and PyPI projects.
 
-`appsec-engine` inventories the dependencies of a repository, matches them against
+`rastro` inventories the dependencies of a repository, matches them against
 the OSV vulnerability database, computes real CVSS v3.1 base scores, estimates
 whether vulnerable code is actually reachable (symbol-level for Go and JS/TS),
 enriches findings with EPSS and CISA KEV, and produces standard artifacts (JSON
@@ -21,10 +21,10 @@ amd64 and arm64), together with checksums.
 
 ```bash
 # From source
-go install github.com/appsecuy/engine/cmd/appsec-engine@latest
+go install github.com/rastro/engine/cmd/rastro@latest
 
 # Docker
-docker run --rm -v "$PWD:/src" ghcr.io/appsecuy/appsec-engine:latest scan --path /src
+docker run --rm -v "$PWD:/src" ghcr.io/rastro/engine:latest scan --path /src
 ```
 
 Optional tools: `gitleaks` for secrets scanning and `govulncheck` for Go
@@ -32,8 +32,8 @@ symbol-level reachability. Both are detected automatically; when missing, the
 scan continues with an explicit warning.
 
 ```bash
-appsec-engine scan --path . --format json --out report.json
-appsec-engine scan --path . --policy .appsec.yml --baseline main-report.json
+rastro scan --path . --format json --out report.json
+rastro scan --path . --policy .rastro.yml --baseline main-report.json
 ```
 
 
@@ -69,7 +69,7 @@ CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
 - `make test` runs 19 packages; `make race` runs them with the race detector.
 - Coverage is gated at 75% in CI (measured 78.9% including the PostgreSQL
   integration tests); the core packages are between 67% and 94%.
-- `cmd/appsec-engine` has end-to-end CLI tests: JSON/CycloneDX output, invalid
+- `cmd/rastro` has end-to-end CLI tests: JSON/CycloneDX output, invalid
   input, policy gate pass/fail, baseline mode and comma-separated excludes.
 - Fuzz targets cover CVSS vectors, every lockfile parser and the JS/TS
   tokenizer; their seed corpus runs with the normal test suite.
@@ -131,7 +131,7 @@ of the dependency inventory yet and are therefore not reported.
 ## SBOM dependency graph (stage 9)
 
 The CycloneDX output now carries a real graph: every component has a
-`bom-ref` (its PURL), the application root is `urn:appsec-engine:application`,
+`bom-ref` (its PURL), the application root is `urn:rastro:application`,
 and `dependencies` lists each node with its `dependsOn` children. Edges are
 reconstructed from lockfiles (package-lock v1/v2/v3, pnpm, yarn v1) and only
 emitted when both ends are inventoried, so the graph has no dangling
@@ -143,7 +143,7 @@ Policies turn a scan into a merge gate. Findings are accepted only with a
 reason and an optional expiry; an expired suppression stops working.
 
 ```yaml
-# .appsec.yml
+# .rastro.yml
 version: 1
 fail_on: [critical]            # always block these severities
 fail_on_reachable: [high]      # block these only when the code is reachable
@@ -155,10 +155,10 @@ ignore:
 
 ```bash
 # Gate a change: exit code 1 when the policy blocks the scan.
-appsec-engine scan --path . --policy .appsec.yml --out report.json
+rastro scan --path . --policy .rastro.yml --out report.json
 
 # PR mode: only findings introduced since the baseline can fail the gate.
-appsec-engine scan --path . --policy .appsec.yml --baseline main-report.json
+rastro scan --path . --policy .rastro.yml --baseline main-report.json
 ```
 
 The JSON report gains a `policy` object with `passed`, `blocking`, `ignored`
@@ -172,11 +172,11 @@ self-migrates on startup.
 
 ```bash
 # Environment
-ENGINE_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
-ENGINE_API_ADDR=:8080
-ENGINE_API_TOKEN=optional-bearer-token
+RASTRO_DATABASE_URL=postgres://user:pass@localhost:5432/appsec_engine?sslmode=disable
+RASTRO_API_ADDR=:8080
+RASTRO_API_TOKEN=optional-bearer-token
 
-appsec-engine serve
+rastro serve
 ```
 
 | Method | Path | Description |
@@ -194,7 +194,7 @@ appsec-engine serve
 
 Findings are deduplicated per target by fingerprint (`first_seen_at` /
 `last_seen_at` are maintained), so repeated scans converge instead of
-duplicating rows. When `ENGINE_API_TOKEN` is set, every `/v1` route requires
+duplicating rows. When `RASTRO_API_TOKEN` is set, every `/v1` route requires
 `Authorization: Bearer <token>`.
 
 ## Usage (current stage)
@@ -204,10 +204,10 @@ duplicating rows. When `ENGINE_API_TOKEN` is set, every `/v1` route requires
 make build
 
 # Inventory a repository and print a JSON report
-./bin/appsec-engine scan --path /path/to/repo --format json
+./bin/rastro scan --path /path/to/repo --format json
 
 # Produce a CycloneDX 1.5 SBOM
-./bin/appsec-engine scan --path /path/to/repo --format cyclonedx --out sbom.json
+./bin/rastro scan --path /path/to/repo --format cyclonedx --out sbom.json
 ```
 
 ## Development

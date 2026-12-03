@@ -9,15 +9,15 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
-    -o /out/appsec-engine ./cmd/appsec-engine
+    -o /out/rastro ./cmd/rastro
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
-COPY --from=build /out/appsec-engine /usr/local/bin/appsec-engine
+COPY --from=build /out/rastro /usr/local/bin/rastro
 
 USER nonroot:nonroot
 EXPOSE 8080
 
 # Secrets scanning needs a Gitleaks binary: mount it and set GITLEAKS_PATH.
-ENTRYPOINT ["/usr/local/bin/appsec-engine"]
+ENTRYPOINT ["/usr/local/bin/rastro"]
 CMD ["serve"]

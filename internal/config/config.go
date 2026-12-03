@@ -75,7 +75,7 @@ func Default() Config {
 		SecretsEnabled: true,
 		ToolTimeout:    5 * time.Minute,
 		ScanTimeout:    15 * time.Minute,
-		WorkDir:        "./.engine-work",
+		WorkDir:        "./.rastro-work",
 		MaxFileBytes:   20 << 20, // 20 MiB
 		MaxSourceFiles: 5000,
 
@@ -116,18 +116,18 @@ func LoadFrom(getenv func(string) string) Config {
 	}
 	cfg.ToolTimeout = duration(getenv("TOOL_TIMEOUT"), cfg.ToolTimeout)
 	cfg.ScanTimeout = duration(getenv("SCAN_TIMEOUT"), cfg.ScanTimeout)
-	if v := getenv("ENGINE_WORK_DIR"); v != "" {
+	if v := getenv("RASTRO_WORK_DIR"); v != "" {
 		cfg.WorkDir = v
 	}
 	cfg.MaxFileBytes = positiveInt64(getenv("MAX_FILE_BYTES"), cfg.MaxFileBytes)
 	cfg.MaxSourceFiles = positiveInt(getenv("MAX_SOURCE_FILES"), cfg.MaxSourceFiles)
-	if v := getenv("ENGINE_DATABASE_URL"); v != "" {
+	if v := getenv("RASTRO_DATABASE_URL"); v != "" {
 		cfg.DatabaseURL = v
 	}
-	if v := getenv("ENGINE_API_ADDR"); v != "" {
+	if v := getenv("RASTRO_API_ADDR"); v != "" {
 		cfg.APIAddr = v
 	}
-	if v := getenv("ENGINE_API_TOKEN"); v != "" {
+	if v := getenv("RASTRO_API_TOKEN"); v != "" {
 		cfg.APIToken = v
 	}
 	if v := getenv("THREAT_INTEL_ENABLED"); v != "" {

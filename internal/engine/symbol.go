@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/appsecuy/engine/internal/govulncheck"
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/govulncheck"
+	"github.com/rastro/engine/internal/model"
 )
 
 // applySymbolReachability marks Go SCA findings confirmed by govulncheck and

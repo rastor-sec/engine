@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 func TestSARIFStructure(t *testing.T) {
@@ -77,7 +77,7 @@ func TestSARIFStructure(t *testing.T) {
 	if doc.Version != "2.1.0" || doc.Schema == "" {
 		t.Fatalf("header: %+v", doc)
 	}
-	if doc.Runs[0].Tool.Driver.Name != "appsec-engine" || doc.Runs[0].Tool.Driver.Version != "test" {
+	if doc.Runs[0].Tool.Driver.Name != "rastro" || doc.Runs[0].Tool.Driver.Version != "test" {
 		t.Fatalf("driver: %+v", doc.Runs[0].Tool.Driver)
 	}
 	results := doc.Runs[0].Results
@@ -88,7 +88,7 @@ func TestSARIFStructure(t *testing.T) {
 	if sca.RuleID != "CVE-2021-23337" || sca.Level != "error" {
 		t.Errorf("sca result: %+v", sca)
 	}
-	if sca.Fingerprints["appsec-engine/v1"] != "abc123" {
+	if sca.Fingerprints["rastro/v1"] != "abc123" {
 		t.Errorf("fingerprint: %+v", sca.Fingerprints)
 	}
 	if sca.Properties["severity"] != "high" || sca.Properties["reachable"] != true {

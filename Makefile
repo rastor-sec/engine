@@ -4,7 +4,7 @@ VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 build:
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/appsec-engine ./cmd/appsec-engine
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/rastro ./cmd/rastro
 
 test:
 	go test ./...
@@ -23,13 +23,13 @@ fmt:
 	gofmt -w .
 
 run:
-	go run ./cmd/appsec-engine scan --path .
+	go run ./cmd/rastro scan --path .
 
 clean:
 	rm -rf bin coverage.out
 
 docker:
-	docker build --build-arg VERSION=$(VERSION) -t appsec-engine:$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) -t rastro:$(VERSION) .
 
 # Validates the release configuration locally (requires goreleaser).
 release-check:

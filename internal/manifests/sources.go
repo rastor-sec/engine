@@ -41,7 +41,7 @@ var ignoredDirs = map[string]bool{
 	".venv":        true,
 	"venv":         true,
 	"__pycache__":  true,
-	".engine-work": true,
+	".rastro-work": true,
 	// Local tool caches (Go modules/builds, package managers).
 	".gomodcache":   true,
 	".gocache":      true,

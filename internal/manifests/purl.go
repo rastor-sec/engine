@@ -3,7 +3,7 @@ package manifests
 import (
 	"strings"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 // PURL builds the package URL for a dependency.

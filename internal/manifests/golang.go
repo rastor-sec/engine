@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 // goModRequire matches a module requirement line, with or without the

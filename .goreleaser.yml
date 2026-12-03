@@ -1,11 +1,11 @@
 version: 2
 
-project_name: appsec-engine
+project_name: rastro
 
 builds:
-  - id: appsec-engine
-    main: ./cmd/appsec-engine
-    binary: appsec-engine
+  - id: rastro
+    main: ./cmd/rastro
+    binary: rastro
     env:
       - CGO_ENABLED=0
     ldflags:

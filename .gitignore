@@ -14,7 +14,7 @@ coverage.out
 # Local configuration
 .env
 *.local
-.engine-work/
+.rastro-work/
 
 # Build and release artifacts
 bin/
@@ -32,3 +32,10 @@ policy-ignore.yml
 # OS
 .DS_Store
 Thumbs.db
+
+
+# Test/scan work directories
+.engine-work/
+.rastro-work/
+**/.engine-work/
+**/.rastro-work/

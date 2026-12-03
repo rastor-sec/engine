@@ -1,6 +1,6 @@
-name: 'appsec-engine scan'
-description: 'Supply-chain scan with appsec-engine: dependencies, secrets, reachability, policy gate and SARIF upload'
-author: 'AppSecUY'
+name: 'Rastro scan'
+description: 'Supply-chain scan with Rastro: dependencies, secrets, reachability, policy gate and SARIF upload'
+author: 'Rastro'
 branding:
   icon: 'shield'
   color: 'blue'
@@ -11,7 +11,7 @@ inputs:
     required: false
     default: '.'
   policy:
-    description: 'Policy file (.appsec.yml). When set, the step fails if the gate fails'
+    description: 'Policy file (.rastro.yml). When set, the step fails if the gate fails'
     required: false
     default: ''
   baseline:
@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'true'
   version:
-    description: 'appsec-engine release to install (tag, for example v0.1.0) or "latest"'
+    description: 'rastro release to install (tag, for example v0.1.0) or "latest"'
     required: false
     default: 'latest'
   exclude:
@@ -43,7 +43,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install appsec-engine
+    - name: Install rastro
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
@@ -65,19 +65,19 @@ runs:
 
         version="$INPUT_VERSION"
         if [ "$version" = "latest" ]; then
-          version=$(curl -sSfL https://api.github.com/repos/appsecuy/engine/releases/latest \
+          version=$(curl -sSfL https://api.github.com/repos/rastro/engine/releases/latest \
             | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
         fi
         if [ -z "$version" ]; then
-          echo "Could not resolve an appsec-engine release" >&2
+          echo "Could not resolve an rastro release" >&2
           exit 1
         fi
         tag="$version"
         clean="${version#v}"
 
-        install_dir="$RUNNER_TEMP/appsec-engine"
+        install_dir="$RUNNER_TEMP/rastro"
         mkdir -p "$install_dir"
-        url="https://github.com/appsecuy/engine/releases/download/${tag}/appsec-engine_${clean}_${os}_${arch}.tar.gz"
+        url="https://github.com/rastro/engine/releases/download/${tag}/rastro_${clean}_${os}_${arch}.tar.gz"
         echo "Installing $url"
         curl -sSfL "$url" | tar -xz -C "$install_dir"
         echo "$install_dir" >> "$GITHUB_PATH"
@@ -107,7 +107,7 @@ runs:
             fi
           done
         fi
-        appsec-engine "${args[@]}"
+        rastro "${args[@]}"
 
     - name: Upload SARIF
       if: ${{ inputs.upload-sarif == 'true' }}

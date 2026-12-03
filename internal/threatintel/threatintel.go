@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 // epssChunkSize bounds CVE identifiers per EPSS request.
@@ -141,7 +141,7 @@ func (e *Enricher) loadKEV(ctx context.Context) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "appsec-engine")
+	req.Header.Set("User-Agent", "rastro")
 	resp, err := e.HTTP.Do(req)
 	if err != nil {
 		return nil, err
@@ -204,7 +204,7 @@ func (e *Enricher) loadEPSS(ctx context.Context, cves []string) (map[string]floa
 			return nil, err
 		}
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", "appsec-engine")
+		req.Header.Set("User-Agent", "rastro")
 		resp, err := e.HTTP.Do(req)
 		if err != nil {
 			return nil, err

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 func dep(eco model.Ecosystem, name, version string) model.Dependency {

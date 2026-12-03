@@ -17,10 +17,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appsecuy/engine/internal/engine"
-	"github.com/appsecuy/engine/internal/model"
-	"github.com/appsecuy/engine/internal/report"
-	"github.com/appsecuy/engine/internal/store"
+	"github.com/rastro/engine/internal/engine"
+	"github.com/rastro/engine/internal/model"
+	"github.com/rastro/engine/internal/report"
+	"github.com/rastro/engine/internal/store"
 )
 
 // scanTimeout bounds an API-triggered scan.

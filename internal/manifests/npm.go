@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 // semverLikeRe matches version strings that start with a numeric semver triple.

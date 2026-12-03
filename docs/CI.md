@@ -19,10 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: appsecuy/engine@v0.1.0
+      - uses: rastro/engine@v0.1.0
         with:
           path: .
-          policy: .appsec.yml
+          policy: .rastro.yml
           sarif-file: appsec-results.sarif
           upload-sarif: 'true'
 ```
@@ -46,7 +46,7 @@ pull request:
 
 ```yaml
 # On main: publish a baseline report.
-- run: appsec-engine scan --path . --format json --out appsec-baseline.json
+- run: rastro scan --path . --format json --out appsec-baseline.json
 - uses: actions/upload-artifact@v4
   with:
     name: appsec-baseline
@@ -56,10 +56,10 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: appsecuy/engine@v0.1.0
+- uses: rastro/engine@v0.1.0
   with:
     path: .
-    policy: .appsec.yml
+    policy: .rastro.yml
     baseline: appsec-baseline.json
 ```
 
@@ -98,7 +98,7 @@ ignore:
   `GITLEAKS_PATH`; otherwise the scan reports an explicit warning.
 - `govulncheck`: install it with `go install golang.org/x/vuln/cmd/govulncheck@latest`;
   the engine runs it automatically on Go modules.
-- PostgreSQL: only needed for `appsec-engine serve`, not for CLI scans.
+- PostgreSQL: only needed for `rastro serve`, not for CLI scans.
 
 ## Docker
 
@@ -109,6 +109,6 @@ Gitleaks binary:
 docker run --rm \
   -v "$PWD:/src:ro" \
   -v "$PWD/out:/out" \
-  ghcr.io/appsecuy/appsec-engine:latest \
+  ghcr.io/rastro/engine:latest \
   scan --path /src --format json --out /out/report.json
 ```

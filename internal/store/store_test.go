@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/appsecuy/engine/internal/engine"
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/engine"
+	"github.com/rastro/engine/internal/model"
 )
 
 // testStore opens the store against TEST_DATABASE_URL and truncates the schema.

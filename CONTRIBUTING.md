@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to improve appsec-engine.
+Thanks for taking the time to improve rastro.
 
 ## Prerequisites
 

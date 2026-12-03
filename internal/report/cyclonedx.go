@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 // Options controls SBOM rendering.
@@ -65,7 +65,7 @@ type component struct {
 }
 
 // rootBomRef identifies the application component in the dependency graph.
-const rootBomRef = "urn:appsec-engine:application"
+const rootBomRef = "urn:rastro:application"
 
 // CycloneDX renders the inventory as a CycloneDX 1.5 SBOM.
 //
@@ -132,8 +132,8 @@ func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 		Metadata: bomMetadata{
 			Timestamp: now().UTC().Format(time.RFC3339),
 			Tools: []bomTool{{
-				Vendor:  "AppSecUY",
-				Name:    "appsec-engine",
+				Vendor:  "Rastro",
+				Name:    "rastro",
 				Version: engineVersion,
 			}},
 			Component: &bomComponentRef{Type: "application", Name: inv.Path, BomRef: rootBomRef},

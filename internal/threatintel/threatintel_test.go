@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 func finding(refs ...string) model.Finding {

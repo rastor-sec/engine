@@ -1,7 +1,7 @@
 .git
 .github
 bin
-.engine-work
+.rastro-work
 .gocache
 .gomodcache
 .gopath

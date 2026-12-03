@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/appsecuy/engine/internal/model"
+	"github.com/rastro/engine/internal/model"
 )
 
 func reportWith(fps ...string) Report {

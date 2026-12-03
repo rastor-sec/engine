@@ -72,7 +72,7 @@ func TestGoReleaserConfig(t *testing.T) {
 	if config.Version != 2 {
 		t.Errorf("goreleaser config version = %d, want 2", config.Version)
 	}
-	if len(config.Builds) == 0 || config.Builds[0].Main != "./cmd/appsec-engine" {
+	if len(config.Builds) == 0 || config.Builds[0].Main != "./cmd/rastro" {
 		t.Fatalf("unexpected builds: %+v", config.Builds)
 	}
 	if len(config.Builds[0].Goos) == 0 {
@@ -149,7 +149,7 @@ func TestPolicyFile(t *testing.T) {
 		Version int      `yaml:"version"`
 		FailOn  []string `yaml:"fail_on"`
 	}
-	readYAML(t, filepath.Join(repoRoot(t), ".appsec.yml"), &policy)
+	readYAML(t, filepath.Join(repoRoot(t), ".rastro.yml"), &policy)
 	if policy.Version != 1 || len(policy.FailOn) == 0 {
 		t.Fatalf("policy: %+v", policy)
 	}

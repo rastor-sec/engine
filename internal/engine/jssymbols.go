@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"github.com/appsecuy/engine/internal/jssymbols"
-	"github.com/appsecuy/engine/internal/model"
-	"github.com/appsecuy/engine/internal/vulnsymbols"
+	"github.com/rastro/engine/internal/jssymbols"
+	"github.com/rastro/engine/internal/model"
+	"github.com/rastro/engine/internal/vulnsymbols"
 )
 
 // applyJSSymbols records the symbols the project uses from each npm package and
