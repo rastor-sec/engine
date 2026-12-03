@@ -1,13 +1,9 @@
 // Package report renders engine results as standard artifacts.
 package report
 
-import (
-	"encoding/json"
+import "encoding/json"
 
-	"github.com/appsecuy/engine/internal/model"
-)
-
-// JSON renders the inventory as an indented JSON document.
-func JSON(inv model.Inventory) ([]byte, error) {
-	return json.MarshalIndent(inv, "", "  ")
+// JSON renders any report value as an indented JSON document.
+func JSON(value any) ([]byte, error) {
+	return json.MarshalIndent(value, "", "  ")
 }

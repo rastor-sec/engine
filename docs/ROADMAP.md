@@ -20,11 +20,14 @@ independently.
 - JSON inventory report and CLI `scan` command (`--format`, `--out`,
   `--exclude`, `--quiet`).
 
-## Stage 2 — Vulnerability matching
+## Stage 2 — Vulnerability matching (done)
 
-- OSV batch client with retry/backoff and a persistent cache.
-- CVSS v3.1 parser and base-score calculator.
-- Finding normalization with aliases (CVE/GHSA), affected ranges and fix versions.
+- OSV client with the real two-step protocol: `querybatch` returns identifiers,
+  `/v1/vulns/{id}` returns details (fetched concurrently, deduplicated).
+- CVSS v3.1 parser and base-score calculator, verified against official vectors.
+- Findings normalized with CVE/GHSA aliases, fixed versions, CVSS scores and a
+  deterministic fingerprint; a failed lookup fails the scan (never "clean").
+- File cache for package results and vulnerability details (TTL-based).
 
 ## Stage 3 — Secrets
 

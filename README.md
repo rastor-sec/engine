@@ -17,7 +17,7 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 |---|---|---|
 | 0 | Repository scaffold, domain model, configuration, CLI skeleton | done |
 | 1 | Manifest discovery and parsing (npm, pnpm, yarn, Go, PyPI), PURL, CycloneDX SBOM | done |
-| 2 | OSV client with CVSS v3.1 scoring and vulnerability enrichment | planned |
+| 2 | OSV client with CVSS v3.1 scoring and vulnerability enrichment | done |
 | 3 | Secrets scanning (Gitleaks) with redaction and rule metadata | planned |
 | 4 | Reachability analysis for vulnerable packages | planned |
 | 5 | Engine orchestration: parallel scanners, progress events, diffs | planned |

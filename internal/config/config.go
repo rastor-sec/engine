@@ -19,6 +19,8 @@ type Config struct {
 	OSVTimeout time.Duration
 	// OSVBatchSize is the number of packages per OSV query batch.
 	OSVBatchSize int
+	// OSVCacheTTL is how long a vulnerability lookup is served from cache.
+	OSVCacheTTL time.Duration
 
 	// GitleaksPath is the path to the Gitleaks binary.
 	GitleaksPath string
@@ -42,6 +44,7 @@ func Default() Config {
 		OSVAPIBaseURL:  "https://api.osv.dev",
 		OSVTimeout:     60 * time.Second,
 		OSVBatchSize:   500,
+		OSVCacheTTL:    24 * time.Hour,
 		GitleaksPath:   "gitleaks",
 		ToolTimeout:    5 * time.Minute,
 		ScanTimeout:    15 * time.Minute,
@@ -63,6 +66,7 @@ func LoadFrom(getenv func(string) string) Config {
 	}
 	cfg.OSVTimeout = duration(getenv("OSV_TIMEOUT"), cfg.OSVTimeout)
 	cfg.OSVBatchSize = positiveInt(getenv("OSV_BATCH_SIZE"), cfg.OSVBatchSize)
+	cfg.OSVCacheTTL = duration(getenv("OSV_CACHE_TTL"), cfg.OSVCacheTTL)
 	if v := getenv("GITLEAKS_PATH"); v != "" {
 		cfg.GitleaksPath = v
 	}

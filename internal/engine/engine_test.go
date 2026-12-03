@@ -1,0 +1,176 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/appsecuy/engine/internal/config"
+	"github.com/appsecuy/engine/internal/model"
+)
+
+func writeFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeOSV responds with a vulnerable lodash entry and nothing else.
+func fakeOSV(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Queries []struct {
+				Package struct {
+					Name string `json:"name"`
+				} `json:"package"`
+				Version string `json:"version"`
+			} `json:"queries"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		results := make([]map[string]any, 0, len(req.Queries))
+		for _, q := range req.Queries {
+			var vulns []map[string]any
+			if q.Package.Name == "lodash" && q.Version == "4.17.20" {
+				vulns = []map[string]any{{
+					"id":      "GHSA-35jh-r3h4-6jhm",
+					"aliases": []string{"CVE-2021-23337"},
+					"summary": "Command injection in lodash",
+					"severity": []map[string]any{{
+						"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+					}},
+					"affected": []map[string]any{{
+						"ranges": []map[string]any{{
+							"events": []map[string]any{{"introduced": "0"}, {"fixed": "4.17.21"}},
+						}},
+					}},
+				}}
+			}
+			results = append(results, map[string]any{"vulns": vulns})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func testConfig(t *testing.T, osvURL string) config.Config {
+	t.Helper()
+	cfg := config.Default()
+	cfg.OSVAPIBaseURL = osvURL
+	cfg.WorkDir = t.TempDir()
+	return cfg
+}
+
+func TestScanProducesFindings(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	writeFile(t, root, "package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"},
+		"node_modules/clean": {"version": "1.0.0"}
+	}}`)
+
+	srv := fakeOSV(t)
+	engine := NewWithCache(testConfig(t, srv.URL), nil)
+	report, err := engine.Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if report.Stats.Dependencies != 2 || report.Stats.Findings != 1 {
+		t.Fatalf("stats: %+v", report.Stats)
+	}
+	f := report.Findings[0]
+	if f.Source != model.SourceSCA || f.Type != model.TypeVulnerableDependency {
+		t.Errorf("finding source/type: %+v", f)
+	}
+	if f.Severity != model.SeverityHigh {
+		t.Errorf("severity: %s", f.Severity)
+	}
+	if f.CVSSScore == nil || *f.CVSSScore != 7.2 {
+		t.Errorf("CVSS score: %v", f.CVSSScore)
+	}
+	if f.FixVersion != "4.17.21" {
+		t.Errorf("fix version: %q", f.FixVersion)
+	}
+	if len(f.ExternalRefs) == 0 || f.ExternalRefs[0] != "CVE-2021-23337" {
+		t.Errorf("external refs must lead with the CVE: %+v", f.ExternalRefs)
+	}
+	if f.Package == nil || f.Package.PURL != "pkg:npm/lodash@4.17.20" {
+		t.Errorf("package ref: %+v", f.Package)
+	}
+	if f.Priority != 88 { // high base 80, direct +10%
+		t.Errorf("priority: %d", f.Priority)
+	}
+	if f.Fingerprint == "" || len(f.Fingerprint) != 32 {
+		t.Errorf("fingerprint: %q", f.Fingerprint)
+	}
+	if f.Evidence["file"] != "package-lock.json" {
+		t.Errorf("evidence file: %v", f.Evidence)
+	}
+	if report.Stats.BySeverity["high"] != 1 {
+		t.Errorf("by severity: %+v", report.Stats.BySeverity)
+	}
+}
+
+func TestScanFailsLoudlyWhenOSVUnavailable(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "requirements.txt", "flask==2.2.5\n")
+	engine := NewWithCache(testConfig(t, "http://127.0.0.1:1"), nil)
+	if _, err := engine.Scan(context.Background(), root, nil); err == nil {
+		t.Fatal("a failed vulnerability lookup must fail the scan")
+	}
+}
+
+func TestScanIsDeterministic(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "requirements.txt", "flask==2.2.5\n")
+	srv := fakeOSV(t)
+	cfg := testConfig(t, srv.URL)
+	cfg.OSVCacheTTL = 0
+
+	first, err := NewWithCache(cfg, nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewWithCache(cfg, nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Findings) != len(second.Findings) {
+		t.Fatalf("findings differ across runs")
+	}
+	for i := range first.Findings {
+		if first.Findings[i].Fingerprint != second.Findings[i].Fingerprint {
+			t.Fatalf("fingerprints must be stable: %q vs %q",
+				first.Findings[i].Fingerprint, second.Findings[i].Fingerprint)
+		}
+	}
+}
+
+func TestScanExcludesAreHonored(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	writeFile(t, root, "fixtures/package-lock.json", `{"lockfileVersion": 3, "packages": {
+		"node_modules/lodash": {"version": "4.17.20"}
+	}}`)
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, []string{"fixtures"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Stats.Dependencies != 1 {
+		t.Fatalf("excluded fixture must not be inventoried: %+v", report.Stats)
+	}
+}
