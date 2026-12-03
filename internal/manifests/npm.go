@@ -48,6 +48,8 @@ type packageLock struct {
 
 type lockPackage struct {
 	Version string `json:"version"`
+	// Dependencies lists the direct child package names of this install path.
+	Dependencies map[string]string `json:"dependencies"`
 }
 
 type lockDependency struct {

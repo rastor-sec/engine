@@ -57,6 +57,72 @@ func TestCycloneDXStructure(t *testing.T) {
 	}
 }
 
+func TestCycloneDXDependencyGraph(t *testing.T) {
+	inventory := sampleInventory()
+	inventory.Edges = []model.DependencyEdge{
+		{From: "pkg:npm/lodash@4.17.20", To: "pkg:npm/transitive@1.0.0"},
+	}
+	now := func() time.Time { return time.Unix(0, 0).UTC() }
+	raw, err := CycloneDX(inventory, Options{EngineVersion: "test", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Components []struct {
+			PURL   string `json:"purl"`
+			BomRef string `json:"bom-ref"`
+		} `json:"components"`
+		Metadata struct {
+			Component struct {
+				BomRef string `json:"bom-ref"`
+			} `json:"component"`
+		} `json:"metadata"`
+		Dependencies []struct {
+			Ref       string   `json:"ref"`
+			DependsOn []string `json:"dependsOn"`
+		} `json:"dependencies"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]bool{}
+	for _, c := range doc.Components {
+		if c.BomRef == "" || c.BomRef != c.PURL {
+			t.Errorf("component bom-ref must equal its purl: %+v", c)
+		}
+		refs[c.BomRef] = true
+	}
+	if doc.Metadata.Component.BomRef != rootBomRef {
+		t.Errorf("root bom-ref: %q", doc.Metadata.Component.BomRef)
+	}
+	graph := map[string][]string{}
+	known := map[string]bool{"urn:appsec-engine:application": true}
+	for _, d := range doc.Dependencies {
+		known[d.Ref] = true
+		graph[d.Ref] = d.DependsOn
+	}
+	for ref := range refs {
+		if !known[ref] {
+			t.Errorf("component %q missing from the dependency graph", ref)
+		}
+	}
+	for ref, children := range graph {
+		for _, child := range children {
+			if !refs[child] {
+				t.Errorf("dangling dependsOn %q referenced by %q", child, ref)
+			}
+		}
+	}
+	rootChildren := graph[rootBomRef]
+	if len(rootChildren) != 3 { // three direct dependencies
+		t.Errorf("root dependsOn: %v", rootChildren)
+	}
+	lodashChildren := graph["pkg:npm/lodash@4.17.20"]
+	if len(lodashChildren) != 1 || lodashChildren[0] != "pkg:npm/transitive@1.0.0" {
+		t.Errorf("lodash dependsOn: %v", lodashChildren)
+	}
+}
+
 func TestCycloneDXSerialIsDeterministic(t *testing.T) {
 	now := func() time.Time { return time.Unix(0, 0).UTC() }
 	a, err := CycloneDX(sampleInventory(), Options{EngineVersion: "test", Now: now})

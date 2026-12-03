@@ -71,3 +71,20 @@ independently.
 - Findings annotated with `epss` and `kev`; priorities escalate KEV hits to at
   least 95 and EPSS ≥ 0.5 by 15%.
 - `--no-threat-intel` disables enrichment.
+
+## Stage 8 — Policy engine (done)
+
+- `.appsec.yml` with `fail_on`, `fail_on_reachable` and fingerprint
+  suppressions (reason required, optional expiry; expired rules stop hiding).
+- `--policy` exits 1 on blocking findings; `--baseline` gates only on findings
+  new since a previous report (PR mode).
+- Policy outcome embedded in the JSON report.
+
+## Stage 9 — SBOM dependency graph (done)
+
+- Inventory edges (dependent -> dependency by PURL) reconstructed from
+  package-lock v1/v2/v3, pnpm and yarn v1 lockfiles.
+- Edges normalized to inventoried packages, deduplicated and sorted.
+- CycloneDX emits `bom-ref` per component, the root application node and the
+  full `dependencies` graph; verified on a real 118-package lockfile
+  (105 edges, 0 dangling references).

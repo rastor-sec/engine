@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/appsecuy/engine/internal/model"
@@ -20,12 +21,19 @@ type Options struct {
 // bom is a CycloneDX 1.5 software bill of materials.
 // Reference: https://cyclonedx.org/docs/1.5/json/
 type bom struct {
-	BOMFormat    string      `json:"bomFormat"`
-	SpecVersion  string      `json:"specVersion"`
-	SerialNumber string      `json:"serialNumber"`
-	Version      int         `json:"version"`
-	Metadata     bomMetadata `json:"metadata"`
-	Components   []component `json:"components"`
+	BOMFormat    string          `json:"bomFormat"`
+	SpecVersion  string          `json:"specVersion"`
+	SerialNumber string          `json:"serialNumber"`
+	Version      int             `json:"version"`
+	Metadata     bomMetadata     `json:"metadata"`
+	Components   []component     `json:"components"`
+	Dependencies []bomDependency `json:"dependencies,omitempty"`
+}
+
+// bomDependency is one node of the SBOM dependency graph.
+type bomDependency struct {
+	Ref       string   `json:"ref"`
+	DependsOn []string `json:"dependsOn"`
 }
 
 type bomMetadata struct {
@@ -41,8 +49,9 @@ type bomTool struct {
 }
 
 type bomComponentRef struct {
-	Type string `json:"type"`
-	Name string `json:"name"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	BomRef string `json:"bom-ref,omitempty"`
 }
 
 type component struct {
@@ -50,14 +59,20 @@ type component struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	PURL    string `json:"purl"`
+	BomRef  string `json:"bom-ref"`
 	Scope   string `json:"scope,omitempty"`
 	Group   string `json:"group,omitempty"`
 }
+
+// rootBomRef identifies the application component in the dependency graph.
+const rootBomRef = "urn:appsec-engine:application"
 
 // CycloneDX renders the inventory as a CycloneDX 1.5 SBOM.
 //
 // The document is deterministic: the serial number is derived from the
 // component set, so scanning the same project twice produces the same SBOM.
+// When the inventory carries dependency edges, the SBOM exposes the graph via
+// bom-ref/dependencies (root application -> direct dependencies included).
 func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 	now := time.Now
 	if opts.Now != nil {
@@ -69,6 +84,8 @@ func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 	}
 
 	components := make([]component, 0, len(inv.Dependencies))
+	known := make(map[string]bool, len(inv.Dependencies))
+	dependsOn := make(map[string][]string, len(inv.Dependencies)+1)
 	for _, dep := range inv.Dependencies {
 		scope := "optional"
 		if dep.Direct {
@@ -81,8 +98,30 @@ func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 			Name:    name,
 			Version: dep.Version,
 			PURL:    dep.PURL,
+			BomRef:  dep.PURL,
 			Scope:   scope,
 		})
+		known[dep.PURL] = true
+		dependsOn[dep.PURL] = []string{}
+		if dep.Direct {
+			dependsOn[rootBomRef] = append(dependsOn[rootBomRef], dep.PURL)
+		}
+	}
+	for _, edge := range inv.Edges {
+		if known[edge.From] && known[edge.To] && edge.From != edge.To {
+			dependsOn[edge.From] = append(dependsOn[edge.From], edge.To)
+		}
+	}
+
+	// Emit one graph node per component plus the application root.
+	refs := make([]string, 0, len(components)+1)
+	refs = append(refs, rootBomRef)
+	for _, c := range components {
+		refs = append(refs, c.BomRef)
+	}
+	dependencies := make([]bomDependency, 0, len(refs))
+	for _, ref := range refs {
+		dependencies = append(dependencies, bomDependency{Ref: ref, DependsOn: dedupeSort(dependsOn[ref])})
 	}
 
 	doc := bom{
@@ -97,11 +136,30 @@ func CycloneDX(inv model.Inventory, opts Options) ([]byte, error) {
 				Name:    "appsec-engine",
 				Version: engineVersion,
 			}},
-			Component: &bomComponentRef{Type: "application", Name: inv.Path},
+			Component: &bomComponentRef{Type: "application", Name: inv.Path, BomRef: rootBomRef},
 		},
-		Components: components,
+		Components:   components,
+		Dependencies: dependencies,
 	}
 	return json.MarshalIndent(doc, "", "  ")
+}
+
+// dedupeSort returns sorted, unique references; empty stays nil so the JSON
+// emits [] rather than null for known nodes.
+func dedupeSort(refs []string) []string {
+	if len(refs) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]bool, len(refs))
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if !seen[ref] {
+			seen[ref] = true
+			out = append(out, ref)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // splitGroup separates the namespace from the component name. npm scoped

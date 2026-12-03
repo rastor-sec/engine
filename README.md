@@ -24,7 +24,17 @@ increment. See [docs/ROADMAP.md](docs/ROADMAP.md) for the current status.
 | 6 | Persistence (PostgreSQL) and HTTP API | done |
 | 7 | EPSS and KEV exploit intelligence | done |
 | 8 | Policy engine: gates, suppressions, CI baseline | done |
-| 9 | Dependency graph in SBOM (CycloneDX dependson) | planned |
+| 9 | Dependency graph in SBOM (CycloneDX dependson) | done |
+| 10 | govulncheck symbol-level reachability for Go | planned |
+
+## SBOM dependency graph (stage 9)
+
+The CycloneDX output now carries a real graph: every component has a
+`bom-ref` (its PURL), the application root is `urn:appsec-engine:application`,
+and `dependencies` lists each node with its `dependsOn` children. Edges are
+reconstructed from lockfiles (package-lock v1/v2/v3, pnpm, yarn v1) and only
+emitted when both ends are inventoried, so the graph has no dangling
+references.
 
 ## Policies and CI gates (stage 8)
 

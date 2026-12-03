@@ -76,6 +76,7 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 	}
 
 	var all []model.Dependency
+	var allEdges []model.DependencyEdge
 	for _, source := range sources {
 		if source.Kind == KindPackageJSON {
 			continue // only used to classify direct dependencies
@@ -88,6 +89,11 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 		if err != nil {
 			warnings = append(warnings, Warning{Path: source.Path, Err: err.Error()})
 			continue
+		}
+		if edges, err := extractEdges(source, data); err == nil {
+			allEdges = append(allEdges, edges...)
+		} else {
+			warnings = append(warnings, Warning{Path: source.Path, Err: err.Error()})
 		}
 		for i := range deps {
 			deps[i].FilePath = source.Path
@@ -105,6 +111,7 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 
 	inventory.Dependencies = dedupe(all)
 	SortDependencies(inventory.Dependencies)
+	inventory.Edges = normalizeEdges(allEdges, inventory.Dependencies)
 	return inventory, warnings, nil
 }
 

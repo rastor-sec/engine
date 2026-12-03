@@ -103,6 +103,15 @@ type Inventory struct {
 	GeneratedAt  time.Time    `json:"generated_at"`
 	Manifests    []string     `json:"manifests"`
 	Dependencies []Dependency `json:"dependencies"`
+	// Edges are dependency-to-dependency links (dependent -> dependency) by
+	// PURL, reconstructed from lockfiles when the format exposes them.
+	Edges []DependencyEdge `json:"edges,omitempty"`
+}
+
+// DependencyEdge links a dependent package to one of its dependencies.
+type DependencyEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // EcosystemCount returns the number of dependencies per ecosystem.
