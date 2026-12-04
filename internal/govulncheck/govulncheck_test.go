@@ -2,6 +2,8 @@ package govulncheck
 
 import (
 	"testing"
+
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // The JSON below intentionally reproduces govulncheck's concatenated
@@ -30,7 +32,8 @@ const sampleStream = `{
   "osv": {
     "id": "GO-2026-0001",
     "aliases": ["CVE-2026-11111", "GHSA-aaaa-bbbb-cccc"],
-    "summary": "Path traversal in example/mod"
+    "summary": "Path traversal in example/mod",
+    "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}]
   }
 }
 {
@@ -53,6 +56,22 @@ const sampleStream = `{
     ]
   }
 }
+{
+  "osv": {
+    "id": "GO-2026-0003",
+    "aliases": ["CVE-2026-22222"],
+    "summary": "Improper input validation in archive/zip"
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-0003",
+    "trace": [
+      {"module": "stdlib", "package": "archive/zip", "function": "OpenReader"},
+      {"module": "github.com/example/app", "package": "github.com/example/app", "function": "main"}
+    ]
+  }
+}
 `
 
 func TestParseExtractsFindings(t *testing.T) {
@@ -60,12 +79,18 @@ func TestParseExtractsFindings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if len(findings) != 2 {
-		t.Fatalf("expected 2 findings, got %d: %+v", len(findings), findings)
+	if len(findings) != 3 {
+		t.Fatalf("expected 3 findings, got %d: %+v", len(findings), findings)
 	}
 	first := findings[0]
 	if first.OSVID != "GO-2026-0001" || first.Summary == "" {
 		t.Errorf("osv metadata: %+v", first)
+	}
+	if first.Severity != model.SeverityCritical || first.CVSSScore == nil || *first.CVSSScore != 9.8 {
+		t.Errorf("cvss severity: %q %v", first.Severity, first.CVSSScore)
+	}
+	if first.CVSSVector == "" {
+		t.Errorf("cvss vector missing")
 	}
 	if len(first.Aliases) != 2 || first.Aliases[0] != "CVE-2026-11111" {
 		t.Errorf("aliases: %+v", first.Aliases)
@@ -86,6 +111,14 @@ func TestParseExtractsFindings(t *testing.T) {
 	// A single-frame trace only proves the package is imported: no symbol.
 	if findings[1].Function != "" || len(findings[1].CallPath) != 0 {
 		t.Errorf("module-level finding must not claim a symbol: %+v", findings[1])
+	}
+	// A stdlib advisory without a CVSS vector must not invent a severity.
+	stdlib := findings[2]
+	if stdlib.Module != "stdlib" || stdlib.Package != "archive/zip" || stdlib.Function != "OpenReader" {
+		t.Errorf("stdlib finding: %+v", stdlib)
+	}
+	if stdlib.Severity != "" || stdlib.CVSSScore != nil || stdlib.CVSSVector != "" {
+		t.Errorf("stdlib severity must stay unknown when OSV omits it: %+v", stdlib)
 	}
 }
 

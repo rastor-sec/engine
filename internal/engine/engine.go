@@ -285,7 +285,9 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 			warnings = append(warnings, fmt.Sprintf("govulncheck unavailable: %v", symbolErr))
 		} else {
 			matched := applySymbolReachability(findings, symbolHits, directByPURL)
-			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed at symbol level", len(symbolHits), matched))
+			var added int
+			findings, added = addUnmatchedGovulncheck(findings, symbolHits)
+			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed, %d findings added", len(symbolHits), matched, added))
 		}
 	}
 
@@ -324,6 +326,14 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		}
 	}
 	sortFindings(findings)
+	// Recount reachable findings after every evidence pass: govulncheck and
+	// JS symbol analysis can promote or demote findings after the import loop.
+	reachableCount = 0
+	for i := range findings {
+		if findings[i].Reachability.Positive() {
+			reachableCount++
+		}
+	}
 	progress("done", fmt.Sprintf("%d findings", len(findings)))
 
 	curatedAdvisories, curatedPackages, _ := vulnsymbols.Coverage()

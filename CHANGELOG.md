@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.8.0] - 2026-12-03
+
+### Added
+
+- govulncheck findings with no matching SCA record — the Go standard library and
+  modules outside the inventory — are no longer dropped. They become findings of
+  their own (`package.name: "stdlib"`, `tool_version: "govulncheck"`) with the
+  call path as evidence.
+- A `go.work` file now enables govulncheck, so Go workspaces are covered.
+- The govulncheck parser extracts the advisory CVSS vector and score. When the
+  advisory omits one, the finding keeps an empty severity instead of inventing
+  a score.
+
+### Fixed
+
+- `stats.reachable_findings` is recounted after symbol evidence, so govulncheck
+  confirmations and stdlib findings are counted correctly.
+
 ## [0.7.0] - 2026-12-03
 
 ### Changed (breaking)
@@ -188,6 +206,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.8.0]: https://github.com/rastor-sec/engine/releases/tag/v0.8.0
 [0.7.0]: https://github.com/rastor-sec/engine/releases/tag/v0.7.0
 [0.6.0]: https://github.com/rastor-sec/engine/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rastor-sec/engine/releases/tag/v0.5.0

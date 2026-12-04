@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.7.0
+- uses: rastor-sec/engine@v0.8.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -72,7 +72,7 @@ Current results and limitations are in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Status
 
-Current release: **v0.7.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.8.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -146,9 +146,9 @@ Example (same lockfile, different code):
 ## Symbol-level reachability for Go (stage 10)
 
 When the `govulncheck` binary is installed (`GOVULNCHECK_PATH`, or `govulncheck`
-on `PATH`) and the scanned directory is a Go module, the engine runs it
-alongside the other scanners. Findings whose vulnerable symbol is actually
-called are marked:
+on `PATH`) and the scanned directory is a Go module (`go.mod`) or workspace
+(`go.work`), the engine runs it alongside the other scanners. Findings whose
+vulnerable symbol is actually called are marked:
 
 ```json
 {
@@ -168,8 +168,11 @@ scan stays green when the tool is missing: it degrades to an explicit warning,
 exactly like secrets scanning. `--no-govulncheck` disables the stage; findings
 then keep their import-level evidence.
 
-Known limitation: govulncheck findings for the Go standard library are not part
-of the dependency inventory yet and are therefore not reported.
+Findings for the Go standard library are not dropped anymore: when govulncheck
+reports them, they appear as findings of their own (`package.name: "stdlib"`,
+`tool_version: "govulncheck"`) with the call path as evidence. Their severity
+comes from the advisory's CVSS vector and is left empty when the advisory omits
+one, so the engine never invents a score.
 
 ## SBOM dependency graph (stage 9)
 

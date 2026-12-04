@@ -67,6 +67,46 @@ func TestApplySymbolReachability(t *testing.T) {
 	}
 }
 
+func TestAddUnmatchedGovulncheckStdlib(t *testing.T) {
+	findings := []model.Finding{goFinding("pkg:golang/github.com/go-chi/chi/v5@v5.5.0")}
+	hits := []govulncheck.Finding{
+		// Matches the existing finding by alias: must not be duplicated.
+		{OSVID: "GO-2026-0001", Aliases: []string{"CVE-2026-11111"}, Module: "github.com/go-chi/chi/v5", Function: "middleware.Foo", CallPath: []string{"main", "middleware.Foo"}},
+		// Stdlib finding with no matching SCA record: must become a finding.
+		{OSVID: "GO-2026-0003", Aliases: []string{"CVE-2026-22222"}, Summary: "Improper input validation in archive/zip", Module: "stdlib", Function: "OpenReader", CallPath: []string{"main", "OpenReader"}},
+	}
+	out, added := addUnmatchedGovulncheck(findings, hits)
+	if added != 1 || len(out) != 2 {
+		t.Fatalf("added=%d out=%d", added, len(out))
+	}
+	addedFinding := out[1]
+	if addedFinding.Package == nil || addedFinding.Package.Name != "stdlib" || addedFinding.Package.PURL != "pkg:golang/stdlib" {
+		t.Fatalf("package: %+v", addedFinding.Package)
+	}
+	if addedFinding.Reachability != model.ReachabilitySymbol || addedFinding.Reachable == nil || !*addedFinding.Reachable {
+		t.Fatalf("evidence: %+v", addedFinding)
+	}
+	if addedFinding.Evidence["symbol"] != "OpenReader" || addedFinding.Evidence["call_path"] != "main -> OpenReader" {
+		t.Fatalf("evidence: %+v", addedFinding.Evidence)
+	}
+	if addedFinding.Severity != "" {
+		t.Fatalf("missing CVSS must not invent a severity: %q", addedFinding.Severity)
+	}
+}
+
+func TestGoModulePresentAcceptsWorkspace(t *testing.T) {
+	root := t.TempDir()
+	if goModulePresent(root) {
+		t.Fatal("empty dir must not look like a Go workspace")
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.work"), []byte("go 1.27\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !goModulePresent(root) {
+		t.Fatal("go.work must enable govulncheck")
+	}
+}
+
 func TestApplySymbolReachabilityRequiresReferenceMatch(t *testing.T) {
 	purl := "pkg:golang/github.com/go-chi/chi/v5@v5.5.0"
 	findings := []model.Finding{goFinding(purl)}

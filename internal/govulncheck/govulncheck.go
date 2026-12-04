@@ -22,6 +22,9 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/rastor-sec/engine/internal/cvss"
+	"github.com/rastor-sec/engine/internal/model"
 )
 
 // defaultTimeout bounds one govulncheck execution.
@@ -74,13 +77,23 @@ type Finding struct {
 	// CallPath lists the functions from the entry point to the vulnerable
 	// symbol, outermost first.
 	CallPath []string
+	// Severity, CVSSScore and CVSSVector come from the advisory when the OSV
+	// record carries a CVSS vector. Go stdlib advisories sometimes omit it,
+	// in which case Severity is empty and callers must not invent one.
+	Severity   model.Severity
+	CVSSScore  *float64
+	CVSSVector string
 }
 
 // wireOSV is the subset of an OSV entry emitted by govulncheck.
 type wireOSV struct {
-	ID      string   `json:"id"`
-	Aliases []string `json:"aliases"`
-	Summary string   `json:"summary"`
+	ID       string   `json:"id"`
+	Aliases  []string `json:"aliases"`
+	Summary  string   `json:"summary"`
+	Severity []struct {
+		Type  string `json:"type"`
+		Score string `json:"score"`
+	} `json:"severity"`
 }
 
 // wireTraceFrame is one frame of a govulncheck trace.
@@ -167,6 +180,20 @@ func Parse(data []byte) ([]Finding, error) {
 		if osv, ok := osvByID[raw.OSV]; ok {
 			finding.Aliases = osv.Aliases
 			finding.Summary = osv.Summary
+			for _, entry := range osv.Severity {
+				if entry.Type != "CVSS_V3" || entry.Score == "" {
+					continue
+				}
+				vector, err := cvss.Parse(entry.Score)
+				if err != nil {
+					continue
+				}
+				score := vector.BaseScore()
+				finding.CVSSVector = entry.Score
+				finding.CVSSScore = &score
+				finding.Severity = model.SeverityFromCVSS(score)
+				break
+			}
 		}
 		// govulncheck traces run from the vulnerable symbol (first frame) to the
 		// caller (last frame). Only a trace with more than one frame proves the

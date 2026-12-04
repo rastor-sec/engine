@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,84 @@ func matchSymbolHit(f model.Finding, hits []govulncheck.Finding) (govulncheck.Fi
 	return best, bestLevel, true
 }
 
+// addUnmatchedGovulncheck turns govulncheck hits with no corresponding SCA
+// finding into findings of their own. That covers the Go standard library
+// (which is never part of the dependency inventory) and modules the inventory
+// missed. Severity is taken from the advisory's CVSS vector; when govulncheck
+// omits it the finding keeps an empty severity instead of inventing one.
+func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Finding) ([]model.Finding, int) {
+	added := 0
+	for _, hit := range hits {
+		if hit.OSVID == "" || anyFindingMatchesHit(findings, hit) {
+			continue
+		}
+		level := model.ReachabilityModule
+		if hit.Function != "" {
+			level = model.ReachabilitySymbol
+		}
+		name := hit.Module
+		if name == "" {
+			name = "unknown-module"
+		}
+		title := fmt.Sprintf("%s in %s", hit.OSVID, name)
+		if name == "stdlib" {
+			title = fmt.Sprintf("%s in the Go standard library", hit.OSVID)
+		}
+		reachable := true
+		evidence := map[string]any{"symbol_reachable": level == model.ReachabilitySymbol}
+		if level == model.ReachabilityModule {
+			evidence["module_reachable"] = true
+		}
+		if hit.Function != "" {
+			evidence["symbol"] = hit.Function
+		}
+		if len(hit.CallPath) > 0 {
+			evidence["call_path"] = strings.Join(hit.CallPath, " -> ")
+		}
+		refs := append([]string{hit.OSVID}, hit.Aliases...)
+		findings = append(findings, model.Finding{
+			Fingerprint:  model.Fingerprint("sca", "pkg:golang/"+name, hit.OSVID),
+			Source:       model.SourceSCA,
+			Type:         model.TypeVulnerableDependency,
+			Title:        title,
+			Description:  hit.Summary,
+			Severity:     hit.Severity,
+			Priority:     priority(hit.Severity, false, level),
+			Reachability: level,
+			Reachable:    &reachable,
+			ExternalRefs: refs,
+			CVSSScore:    hit.CVSSScore,
+			CVSSVector:   hit.CVSSVector,
+			FixVersion:   hit.FixedVersion,
+			ToolVersion:  "govulncheck",
+			Package: &model.PackageRef{
+				Ecosystem: model.EcosystemGo,
+				Name:      name,
+				PURL:      "pkg:golang/" + name,
+			},
+			Evidence: evidence,
+		})
+		added++
+	}
+	return findings, added
+}
+
+// anyFindingMatchesHit reports whether a finding already covers the hit's
+// vulnerability (by OSV ID or any alias).
+func anyFindingMatchesHit(findings []model.Finding, hit govulncheck.Finding) bool {
+	refs := append([]string{hit.OSVID}, hit.Aliases...)
+	for _, f := range findings {
+		if f.Package != nil && f.Package.Ecosystem == model.EcosystemGo {
+			for _, ref := range refs {
+				if slices.Contains(f.ExternalRefs, ref) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // referencesMatch reports whether a hit shares an identifier with the finding.
 func referencesMatch(hit govulncheck.Finding, refs []string) bool {
 	if slices.Contains(refs, hit.OSVID) {
@@ -86,8 +165,15 @@ func referencesMatch(hit govulncheck.Finding, refs []string) bool {
 	return false
 }
 
-// goModulePresent reports whether root contains a Go module.
+// goModulePresent reports whether root contains a Go module or a Go workspace.
+// govulncheck understands both go.mod and go.work; the latter covers every
+// module listed in the workspace.
 func goModulePresent(root string) bool {
-	info, err := os.Stat(filepath.Join(root, "go.mod"))
-	return err == nil && !info.IsDir()
+	for _, name := range []string{"go.mod", "go.work"} {
+		info, err := os.Stat(filepath.Join(root, name))
+		if err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
