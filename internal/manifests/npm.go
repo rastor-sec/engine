@@ -110,11 +110,12 @@ func parsePackageLock(data []byte) ([]model.Dependency, error) {
 	return deps, nil
 }
 
-// parseYarnLock extracts resolved dependencies from a yarn.lock file.
+// parseYarnLock extracts resolved dependencies from a yarn.lock file (v1 and
+// Yarn Berry v2+).
 //
 // yarn.lock is a block format: one or more "name@range" specifiers followed by
-// indented fields, of which "version" is the resolved version. Direct flags are
-// applied later from package.json.
+// indented fields, of which "version" (v1) or "version:" (Berry) is the
+// resolved version. Direct flags are applied later from package.json files.
 func parseYarnLock(data []byte) ([]model.Dependency, error) {
 	lines := strings.Split(string(data), "\n")
 	var deps []model.Dependency
@@ -126,12 +127,8 @@ func parseYarnLock(data []byte) ([]model.Dependency, error) {
 			pendingNames = nil
 			continue
 		}
-		if strings.HasPrefix(trimmed, "version ") {
+		if version, ok := yarnVersionField(trimmed); ok {
 			if len(pendingNames) == 0 {
-				continue
-			}
-			version := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "version ")), `"`)
-			if version == "" {
 				continue
 			}
 			for _, name := range pendingNames {
@@ -142,16 +139,14 @@ func parseYarnLock(data []byte) ([]model.Dependency, error) {
 		}
 		if strings.HasSuffix(trimmed, ":") && !strings.HasPrefix(trimmed, "!") {
 			// Block header: one or more "name@range" specifiers separated by ", ".
+			// Berry specifiers look like "lodash@npm:^4.17.0"; the package name is
+			// everything before the protocol separator.
 			header := strings.TrimSuffix(trimmed, ":")
 			pendingNames = pendingNames[:0]
 			seen := make(map[string]bool, 2)
 			for _, spec := range strings.Split(header, ", ") {
 				spec = strings.TrimSpace(spec)
-				at := strings.LastIndex(spec, "@")
-				if at <= 0 {
-					continue
-				}
-				name := strings.Trim(spec[:at], `"`)
+				name := yarnSpecName(spec)
 				if name != "" && !seen[name] {
 					seen[name] = true
 					pendingNames = append(pendingNames, name)
@@ -161,6 +156,35 @@ func parseYarnLock(data []byte) ([]model.Dependency, error) {
 		}
 	}
 	return deps, nil
+}
+
+// yarnVersionField extracts the resolved version from a "version <v>" (v1) or
+// "version: <v>" (Berry) field line.
+func yarnVersionField(line string) (string, bool) {
+	var rest string
+	switch {
+	case strings.HasPrefix(line, "version "):
+		rest = strings.TrimSpace(strings.TrimPrefix(line, "version "))
+	case strings.HasPrefix(line, "version:"):
+		rest = strings.TrimSpace(strings.TrimPrefix(line, "version:"))
+	default:
+		return "", false
+	}
+	version := strings.Trim(rest, `"`)
+	return version, version != ""
+}
+
+// yarnSpecName extracts the package name from a yarn.lock specifier.
+func yarnSpecName(spec string) string {
+	spec = strings.Trim(spec, `"`)
+	if protocol := strings.Index(spec, "@npm:"); protocol >= 0 {
+		return spec[:protocol]
+	}
+	at := strings.LastIndex(spec, "@")
+	if at <= 0 {
+		return ""
+	}
+	return spec[:at]
 }
 
 // parsePNPMLock extracts resolved dependencies from a pnpm-lock.yaml file.

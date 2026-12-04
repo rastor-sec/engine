@@ -233,10 +233,8 @@ func parseYarnLockEdges(data []byte) ([]model.DependencyEdge, error) {
 				header := strings.TrimSuffix(trimmed, ":")
 				name := ""
 				for _, spec := range strings.Split(header, ", ") {
-					spec = strings.TrimSpace(spec)
-					at := strings.LastIndex(spec, "@")
-					if at > 0 {
-						name = strings.Trim(spec[:at], `"`)
+					if n := yarnSpecName(spec); n != "" {
+						name = n
 						break
 					}
 				}
@@ -249,8 +247,8 @@ func parseYarnLockEdges(data []byte) ([]model.DependencyEdge, error) {
 			if current == nil {
 				continue
 			}
-			if strings.HasPrefix(trimmed, "version ") {
-				current.version = strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "version ")), `"`)
+			if version, ok := yarnVersionField(trimmed); ok {
+				current.version = version
 			}
 			if trimmed == "dependencies:" {
 				inDeps = true
@@ -258,17 +256,22 @@ func parseYarnLockEdges(data []byte) ([]model.DependencyEdge, error) {
 			}
 			continue
 		}
-		if strings.HasSuffix(trimmed, ":") && !strings.HasSuffix(trimmed, " \"") {
-			// A nested section (e.g. "optionalDependencies:") ends the list.
-			inDeps = false
-			continue
-		}
 		if indent > depsIndent && current != nil {
-			child := strings.TrimSuffix(trimmed, ":")
+			// Berry children look like `"name": "npm:^1.0.0"`; v1 children look
+			// like `name "1.3.0"`. A nested section ("optionalDependencies:")
+			// ends the dependency list.
+			if strings.HasSuffix(trimmed, ":") && !strings.Contains(trimmed, `":`) {
+				inDeps = false
+				continue
+			}
+			child := trimmed
+			if idx := strings.Index(child, ":"); idx >= 0 {
+				child = child[:idx]
+			}
 			if idx := strings.Index(child, " "); idx > 0 {
 				child = child[:idx]
 			}
-			child = strings.TrimSpace(child)
+			child = strings.Trim(child, `"`)
 			if child != "" {
 				current.edges = append(current.edges, model.DependencyEdge{From: "pending", To: child})
 			}

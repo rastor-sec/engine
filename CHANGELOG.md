@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- Yarn Berry lockfiles (v2+): `version:` fields and `name@npm:` specifiers are
+  parsed, so yarn.lock works from v1 through v4.
+- Python lockfiles: `poetry.lock`, `uv.lock` and `Pipfile.lock` are inventoried.
+- `pyproject.toml` direct-dependency classification (PEP 621 and poetry
+  sections) decides which locked Python packages are direct.
+- Monorepo/workspace awareness: a root lockfile takes direct dependencies from
+  every `package.json` in its subtree, and a nested lockfile only from its own
+  subtree.
+
+### Changed
+
+- The landing and README now state the real lockfile coverage, including its
+  limits.
+
 ## [0.8.0] - 2026-12-03
 
 ### Added
@@ -206,6 +224,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.9.0]: https://github.com/rastor-sec/engine/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rastor-sec/engine/releases/tag/v0.8.0
 [0.7.0]: https://github.com/rastor-sec/engine/releases/tag/v0.7.0
 [0.6.0]: https://github.com/rastor-sec/engine/releases/tag/v0.6.0

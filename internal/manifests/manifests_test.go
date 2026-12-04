@@ -433,3 +433,120 @@ func TestAnalyzeReportsMalformedManifest(t *testing.T) {
 		t.Fatalf("valid manifests must still be processed: %+v", inventory.Dependencies)
 	}
 }
+
+func TestParseYarnBerryLock(t *testing.T) {
+	data := []byte(`__metadata:
+  version: 8
+  cacheKey: 10c0
+
+"lodash@npm:^4.17.0":
+  version: 4.17.21
+  resolution: "lodash@npm:4.17.21"
+  languageName: node
+  linkType: hard
+
+"@babel/runtime@npm:^7.22.0, @babel/runtime@npm:^7.22.5":
+  version: 7.24.0
+  languageName: node
+  linkType: hard
+`)
+	deps, err := parseYarnLock(data)
+	if err != nil {
+		t.Fatalf("parseYarnLock: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 2 {
+		t.Fatalf("deps: %+v", deps)
+	}
+	if byName["lodash"].Version != "4.17.21" || byName["@babel/runtime"].Version != "7.24.0" {
+		t.Fatalf("berry versions: %+v", deps)
+	}
+}
+
+func TestParsePoetryAndUVLock(t *testing.T) {
+	data := []byte(`[[package]]
+name = "requests"
+version = "2.31.0"
+optional = false
+
+[[package]]
+name = "idna"
+version = "3.4"
+`)
+	for _, parser := range []func([]byte) ([]model.Dependency, error){parseTomlPackageLock, parseTomlPackageLock} {
+		deps, err := parser(data)
+		if err != nil {
+			t.Fatalf("parser: %v", err)
+		}
+		if len(deps) != 2 || depNames(deps)["idna"].Version != "3.4" {
+			t.Fatalf("deps: %+v", deps)
+		}
+	}
+}
+
+func TestParsePipfileLock(t *testing.T) {
+	deps, err := parsePipfileLock([]byte(`{
+		"default": {"requests": {"version": "==2.31.0"}},
+		"develop": {"pytest": {"version": "==8.0.0"}}
+	}`))
+	if err != nil {
+		t.Fatalf("parsePipfileLock: %v", err)
+	}
+	byName := depNames(deps)
+	if len(deps) != 2 || byName["requests"].Version != "2.31.0" || !byName["pytest"].Direct {
+		t.Fatalf("deps: %+v", deps)
+	}
+}
+
+func TestPyprojectDirectClassification(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pyproject.toml", `[project]
+name = "app"
+dependencies = ["requests>=2.31", "idna>=3"]
+`)
+	writeFile(t, root, "poetry.lock", `[[package]]
+name = "requests"
+version = "2.31.0"
+
+[[package]]
+name = "idna"
+version = "3.4"
+
+[[package]]
+name = "urllib3"
+version = "2.0.7"
+`)
+	inventory, warnings, err := Analyze(root, nil, 1<<20)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("Analyze: %v %v", err, warnings)
+	}
+	byName := depNames(inventory.Dependencies)
+	if len(inventory.Dependencies) != 3 {
+		t.Fatalf("deps: %+v", inventory.Dependencies)
+	}
+	if !byName["requests"].Direct || !byName["idna"].Direct || byName["urllib3"].Direct {
+		t.Fatalf("direct flags: %+v", inventory.Dependencies)
+	}
+}
+
+func TestNPMWorkspaceDirectClassification(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "package.json", `{"dependencies": {}}`)
+	writeFile(t, root, "packages/app/package.json", `{"dependencies": {"lodash": "^4.17.0"}}`)
+	writeFile(t, root, "package-lock.json", `{
+		"lockfileVersion": 3,
+		"packages": {
+			"": {"name": "app", "version": "1.0.0"},
+			"node_modules/lodash": {"version": "4.17.20"},
+			"node_modules/lodash/node_modules/bar": {"version": "1.0.0"}
+		}
+	}`)
+	inventory, warnings, err := Analyze(root, nil, 1<<20)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("Analyze: %v %v", err, warnings)
+	}
+	byName := depNames(inventory.Dependencies)
+	if !byName["lodash"].Direct || byName["bar"].Direct {
+		t.Fatalf("workspace direct flags: %+v", inventory.Dependencies)
+	}
+}

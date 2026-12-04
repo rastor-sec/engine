@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rastor-sec/engine/internal/model"
@@ -59,6 +60,8 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 
 	// Direct dependency names per directory, used to classify npm resolutions.
 	directByDir := make(map[string]map[string]bool)
+	// Direct Python dependency names per directory, declared in pyproject.toml.
+	directPyDirs := make(map[string]map[string]bool)
 	// Directories with a go.mod: their go.sum is a checksum log for the whole
 	// module graph, including versions that are not selected, so it must not be
 	// used as an inventory source there.
@@ -78,13 +81,26 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 				continue
 			}
 			directByDir[filepath.Dir(source.Path)] = names
+		case KindPyproject:
+			data, ok := contents[source.Path]
+			if !ok {
+				continue
+			}
+			names, err := parsePyprojectDirect(data)
+			if err != nil {
+				warnings = append(warnings, Warning{Path: source.Path, Err: err.Error()})
+				continue
+			}
+			if len(names) > 0 {
+				directPyDirs[filepath.Dir(source.Path)] = names
+			}
 		}
 	}
 
 	var all []model.Dependency
 	var allEdges []model.DependencyEdge
 	for _, source := range sources {
-		if source.Kind == KindPackageJSON {
+		if source.Kind == KindPackageJSON || source.Kind == KindPyproject {
 			continue // only used to classify direct dependencies
 		}
 		if source.Kind == KindGoSum && goModDirs[filepath.Dir(source.Path)] {
@@ -106,11 +122,21 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 		}
 		for i := range deps {
 			deps[i].FilePath = source.Path
+			dir := filepath.Dir(source.Path)
 			if deps[i].Ecosystem == model.EcosystemNPM {
-				// When the project declares its dependencies in package.json, that
-				// declaration is authoritative: lockfile entries not declared there
-				// are transitive, regardless of their install depth.
-				if names := directByDir[filepath.Dir(source.Path)]; names != nil {
+				// When the project declares its dependencies in package.json files,
+				// those declarations are authoritative: lockfile entries not
+				// declared anywhere are transitive. Workspace members (package.json
+				// in subdirectories) count for the workspace lockfile, so monorepos
+				// classify correctly.
+				if names := subtreeNames(directByDir, dir); names != nil {
+					deps[i].Direct = names[deps[i].Name]
+				}
+			}
+			if deps[i].Ecosystem == model.EcosystemPyPI && source.Kind != KindRequirementsTxt {
+				// poetry.lock, uv.lock and Pipfile.lock do not mark direct
+				// dependencies: pyproject.toml (or the Pipfile) decides.
+				if names := subtreeNames(directPyDirs, dir); names != nil {
 					deps[i].Direct = names[deps[i].Name]
 				}
 			}
@@ -122,6 +148,29 @@ func Analyze(root string, excludes []string, maxFileBytes int64) (model.Inventor
 	SortDependencies(inventory.Dependencies)
 	inventory.Edges = normalizeEdges(allEdges, inventory.Dependencies)
 	return inventory, warnings, nil
+}
+
+// subtreeNames merges the direct dependency names declared in dir and any of
+// its subdirectories. A root lockfile in a monorepo therefore sees every
+// workspace member's direct dependencies; a nested lockfile only sees its own
+// subtree.
+func subtreeNames(directByDir map[string]map[string]bool, dir string) map[string]bool {
+	dir = strings.TrimSuffix(filepath.ToSlash(dir), "/")
+	merged := make(map[string]bool)
+	found := false
+	for d, names := range directByDir {
+		ds := strings.TrimSuffix(filepath.ToSlash(d), "/")
+		if dir == "." || ds == dir || strings.HasPrefix(ds, dir+"/") {
+			found = true
+			for name := range names {
+				merged[name] = true
+			}
+		}
+	}
+	if !found {
+		return nil
+	}
+	return merged
 }
 
 func parseSource(source Source, data []byte) ([]model.Dependency, error) {
@@ -138,6 +187,12 @@ func parseSource(source Source, data []byte) ([]model.Dependency, error) {
 		return parseGoSum(data)
 	case KindRequirementsTxt:
 		return parseRequirements(data)
+	case KindPoetryLock:
+		return parseTomlPackageLock(data)
+	case KindUVLock:
+		return parseTomlPackageLock(data)
+	case KindPipfileLock:
+		return parsePipfileLock(data)
 	}
 	return nil, fmt.Errorf("unsupported manifest kind %q", source.Kind)
 }

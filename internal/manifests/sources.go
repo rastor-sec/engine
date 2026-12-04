@@ -23,6 +23,10 @@ const (
 	KindGoSum           Kind = "go-sum"
 	KindRequirementsTxt Kind = "pypi-requirements"
 	KindPackageJSON     Kind = "npm-package-json"
+	KindPoetryLock      Kind = "poetry-lock"
+	KindUVLock          Kind = "uv-lock"
+	KindPipfileLock     Kind = "pipfile-lock"
+	KindPyproject       Kind = "pyproject-toml"
 )
 
 // Source is a discovered manifest file.
@@ -139,6 +143,14 @@ func kindFor(name string) (Kind, bool) {
 		return KindGoSum, true
 	case lower == "package.json":
 		return KindPackageJSON, true
+	case lower == "poetry.lock":
+		return KindPoetryLock, true
+	case lower == "uv.lock":
+		return KindUVLock, true
+	case lower == "pipfile.lock":
+		return KindPipfileLock, true
+	case lower == "pyproject.toml":
+		return KindPyproject, true
 	case strings.HasPrefix(lower, "requirements") && strings.HasSuffix(lower, ".txt"):
 		return KindRequirementsTxt, true
 	}

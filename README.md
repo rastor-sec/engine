@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.8.0
+- uses: rastor-sec/engine@v0.9.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -72,7 +72,7 @@ Current results and limitations are in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Status
 
-Current release: **v0.8.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.9.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.
@@ -109,7 +109,8 @@ CI integration (GitHub Action, baselines, SARIF, exit codes) is documented in
 - Fuzz targets cover CVSS vectors, every lockfile parser and the JS/TS
   tokenizer; their seed corpus runs with the normal test suite.
 - `internal/manifests/testdata` holds a realistic lockfile corpus (npm v3,
-  pnpm v9, yarn v1, Go and PyPI) used by a golden test.
+  pnpm v9, yarn v1 and Berry, Go, and PyPI (requirements.txt, poetry.lock,
+  uv.lock, Pipfile.lock)) used by a golden test.
 
 ## JS/TS symbol-level reachability (stages 11-12)
 
@@ -179,7 +180,8 @@ one, so the engine never invents a score.
 The CycloneDX output now carries a real graph: every component has a
 `bom-ref` (its PURL), the application root is `urn:rastor:application`,
 and `dependencies` lists each node with its `dependsOn` children. Edges are
-reconstructed from lockfiles (package-lock v1/v2/v3, pnpm, yarn v1) and only
+reconstructed from lockfiles (package-lock v1/v2/v3, pnpm, yarn v1 and Berry)
+and only
 emitted when both ends are inventoried, so the graph has no dangling
 references.
 
