@@ -65,6 +65,21 @@ must name the advisory, the affected package and the exported symbols (leave
 `symbols` empty only when the vulnerability affects every use of the package).
 Include the advisory source in `source`.
 
+## License and trademark
+
+The engine is MIT licensed. By submitting a pull request you agree that your
+contribution is licensed under the MIT License; there is no separate CLA.
+
+The MIT License does not grant rights to the Rastor name or logo. Read
+[TRADEMARK.md](TRADEMARK.md) before using the name in a product, package or
+domain.
+
+This repository is the open engine, not the hosted control plane. Accounts,
+organizations, billing, queues, sandbox orchestration, dashboards and enterprise
+policy packs belong to the commercial product. See
+[docs/OPEN-CORE.md](docs/OPEN-CORE.md) for the boundary. If a change only makes
+sense for the hosted service, it probably belongs outside this repository.
+
 ## Reporting security issues
 
 See `SECURITY.md`. Do not report vulnerabilities in a public issue.

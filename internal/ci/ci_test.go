@@ -71,6 +71,9 @@ func TestGoReleaserConfig(t *testing.T) {
 			Main string   `yaml:"main"`
 			Goos []string `yaml:"goos"`
 		} `yaml:"builds"`
+		Archives []struct {
+			Files []string `yaml:"files"`
+		} `yaml:"archives"`
 	}
 	readYAML(t, filepath.Join(repoRoot(t), ".goreleaser.yml"), &config)
 	if config.Version != 2 {
@@ -81,6 +84,34 @@ func TestGoReleaserConfig(t *testing.T) {
 	}
 	if len(config.Builds[0].Goos) == 0 {
 		t.Error("builds must target at least one OS")
+	}
+	if len(config.Archives) == 0 {
+		t.Fatal("release archives are not configured")
+	}
+	found := false
+	for _, file := range config.Archives[0].Files {
+		if file == "TRADEMARK.md" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("release archives must include TRADEMARK.md")
+	}
+}
+
+func TestLicenseAndBrandDocs(t *testing.T) {
+	root := repoRoot(t)
+	for _, name := range []string{"LICENSE", "TRADEMARK.md", "docs/OPEN-CORE.md", "docs/SAAS.md"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Errorf("missing %s: %v", name, err)
+		}
+	}
+	license, err := os.ReadFile(filepath.Join(root, "LICENSE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(license), "MIT License") {
+		t.Error("LICENSE must remain the MIT license")
 	}
 }
 
