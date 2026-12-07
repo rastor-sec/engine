@@ -22,6 +22,10 @@ The same counts are included in every JSON report as
 
 - An entry must include the package, at least one CVE/GHSA alias, a one-line
   note and a source URL.
+- `confidence` is `human` (reviewed against the advisory; the default for the
+  original entries) or `assisted` (generated or machine-extracted). Assisted
+  entries can raise a finding to `probable` but can never produce
+  `not_reachable` or `confirmed`.
 - `symbols` lists only symbols the advisory identifies. If the advisory affects
   every use of the package, `symbols` is empty and the engine reports `module`.
 - If no entry matches, the finding keeps `import` (or `unknown` when no source
@@ -29,6 +33,9 @@ The same counts are included in every JSON report as
 - Entries are matched by package **and** advisory alias, so an advisory for one
   package cannot refine another.
 - A missing symbol is safer than a wrong one: prefer `module-wide` over guessing.
+- An absent symbol only concludes `not_reachable` when the entry is
+  human-reviewed and source coverage is complete; otherwise the absence is
+  recorded as weak signal (`symbol_absence_weak`).
 
 ## Packages
 

@@ -44,6 +44,26 @@ func TestParsePackageLockEdgesV3(t *testing.T) {
 	assertEdge(t, edges, edgePURL("accepts", "1.3.8"), edgePURL("mime-types", "2.1.35"))
 }
 
+func TestParsePackageLockEdgesPreferNestedVersion(t *testing.T) {
+	data := []byte(`{
+		"lockfileVersion": 3,
+		"packages": {
+			"": {"dependencies": {"a": "^1.0.0"}},
+			"node_modules/a": {"version": "1.0.0", "dependencies": {"b": "2.0.0"}},
+			"node_modules/a/node_modules/b": {"version": "2.0.0"},
+			"node_modules/b": {"version": "1.0.0"}
+		}
+	}`)
+	edges, err := parsePackageLockEdges(data)
+	if err != nil {
+		t.Fatalf("edges: %v", err)
+	}
+	if len(edges) != 1 {
+		t.Fatalf("expected 1 edge, got %d: %+v", len(edges), edges)
+	}
+	assertEdge(t, edges, edgePURL("a", "1.0.0"), edgePURL("b", "2.0.0"))
+}
+
 func TestParsePackageLockEdgesV1(t *testing.T) {
 	data := []byte(`{
 		"lockfileVersion": 1,

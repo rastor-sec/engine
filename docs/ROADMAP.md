@@ -123,7 +123,10 @@ of the dependency inventory yet and are therefore not reported.
   imported but unused -> not reachable and down-weighted.
 - Evidence: `symbol`, `symbol_source`, `symbol_advisory`, `symbol_not_used`.
 - Verified live: the same CVE scores 100 when the affected symbol is used and
-  66 when the package is imported for other helpers.
+  54 when the package is imported for other helpers.
+- Assisted entries can raise evidence to `probable` but never produce
+  `confirmed` or `not_reachable`; those require a human-reviewed entry and
+  complete source coverage.
 - Limitation: coverage is bounded by the curated dataset; unlisted advisories
   keep import-level reachability.
 
@@ -151,3 +154,35 @@ of the dependency inventory yet and are therefore not reported.
 - Realistic lockfile corpus with a golden test.
 - Coverage gate raised to 75% (measured 78.9% with PostgreSQL integration
   tests).
+
+## Stage 16 — Inventory and reachability honesty (done)
+
+- pnpm 9+ lockfiles parsed as YAML (keys without a leading `/`), including
+  importers, packages, snapshots, scopes and dependency edges; real pnpm 9
+  fixture in the corpus.
+- Inventory coverage records missing/failed/skipped manifests, unpinned
+  requirements and declared dependencies without a resolving lockfile. An
+  incomplete inventory is never a clean scan; the CLI exits 3 unless
+  `--allow-incomplete` is set.
+- Reachability distinguishes `confirmed`, `probable`, `not_reachable` and
+  `unknown`, with confidence and coverage reasons. Negative conclusions require
+  complete source coverage; assisted dataset entries cannot produce them.
+- OSV validation: batch cardinality, empty/withdrawn IDs and detail ID mismatch
+  fail loudly or are skipped explicitly.
+- Priority exposes every factor and a human-readable explanation.
+- JS/TS member and namespace aliases are only symbol evidence when called;
+  Python import-name aliases and Go AST parsing avoid lexical false positives.
+
+## Stage 17 — Hosted integration contract (done)
+
+- JSON reports carry `schema_version` and `engine_version`; the CLI refuses a
+  newer schema for baselines and comparisons, and the store persists both.
+- CLI exit codes are distinct: 0 success, 1 policy gate, 2 usage, 3 incomplete
+  inventory, 4 runtime failure. Incomplete coverage takes precedence over a
+  policy failure.
+- `OSV_CACHE_DIR` allows a shared, read-only OSV cache; entries are written
+  atomically and remain advisory.
+- The API returns `complete`, `schema_version` and `engine_version` and is
+  documented as single-tenant and internal.
+- Open-core boundary, trademark policy and a hosted deployment checklist are
+  documented in `docs/OPEN-CORE.md`, `TRADEMARK.md` and `docs/SAAS.md`.

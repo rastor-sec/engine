@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS scans (
 );
 
 ALTER TABLE scans ADD COLUMN IF NOT EXISTS reachability jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS coverage jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS reachability_states jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS schema_version int NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_scans_target ON scans (target, created_at DESC);
 
@@ -32,6 +35,8 @@ CREATE TABLE IF NOT EXISTS scan_dependencies (
     purl      text NOT NULL,
     PRIMARY KEY (scan_id, purl)
 );
+
+ALTER TABLE scan_dependencies ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS scan_edges (
     scan_id   uuid NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
@@ -67,6 +72,7 @@ CREATE TABLE IF NOT EXISTS findings (
 CREATE INDEX IF NOT EXISTS idx_findings_target ON findings (target, severity);
 CREATE INDEX IF NOT EXISTS idx_findings_fingerprint ON findings (target, fingerprint);
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS reachability text NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS payload jsonb;
 
 CREATE TABLE IF NOT EXISTS scan_findings (
     scan_id    uuid NOT NULL REFERENCES scans(id) ON DELETE CASCADE,

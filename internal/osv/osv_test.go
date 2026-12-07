@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -226,6 +227,143 @@ func TestQueryDedupesDetailFetches(t *testing.T) {
 	}
 }
 
+func TestQueryRejectsResultCountMismatch(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := New(srv.URL, srv.Client(), 10, nil)
+	_, err := client.Query(context.Background(), []model.Dependency{dep(model.EcosystemNPM, "lodash", "4.17.20")})
+	if err == nil || !strings.Contains(err.Error(), "got 0 results for 1 queries") {
+		t.Fatalf("mismatched result count must fail loudly: %v", err)
+	}
+}
+
+func TestQueryRejectsEmptyVulnerabilityID(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{
+			map[string]any{"vulns": []any{map[string]any{"modified": "2026-01-01T00:00:00Z"}}},
+		}})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := New(srv.URL, srv.Client(), 10, nil)
+	_, err := client.Query(context.Background(), []model.Dependency{dep(model.EcosystemNPM, "lodash", "4.17.20")})
+	if err == nil || !strings.Contains(err.Error(), "empty vulnerability id") {
+		t.Fatalf("empty id must fail loudly: %v", err)
+	}
+}
+
+func TestQuerySkipsWithdrawnAdvisories(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{
+			map[string]any{"vulns": []any{
+				map[string]any{"id": "GHSA-withdrawn", "withdrawn": "2026-01-01T00:00:00Z"},
+				map[string]any{"id": "GHSA-live"},
+			}},
+		}})
+	})
+	mux.HandleFunc("GET /v1/vulns/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": r.PathValue("id"), "database_specific": map[string]any{"severity": "LOW"},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := New(srv.URL, srv.Client(), 10, nil)
+	got, err := client.Query(context.Background(), []model.Dependency{dep(model.EcosystemNPM, "lodash", "4.17.20")})
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	vulns := got["pkg:npm/lodash@4.17.20"]
+	if len(vulns) != 1 || vulns[0].ID != "GHSA-live" {
+		t.Fatalf("withdrawn advisory must be skipped: %+v", vulns)
+	}
+}
+
+func TestQueryRejectsDetailIDMismatch(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{
+			map[string]any{"vulns": []any{map[string]any{"id": "GHSA-requested"}}},
+		}})
+	})
+	mux.HandleFunc("GET /v1/vulns/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "GHSA-other"})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := New(srv.URL, srv.Client(), 10, nil)
+	_, err := client.Query(context.Background(), []model.Dependency{dep(model.EcosystemNPM, "lodash", "4.17.20")})
+	if err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("mismatched detail id must fail loudly: %v", err)
+	}
+}
+
+func TestQuerySkipsNonQueryableDependencies(t *testing.T) {
+	var batchCalls int64
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/querybatch", func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&batchCalls, 1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	deps := []model.Dependency{
+		dep(model.EcosystemNPM, "local", "file:../local"),
+		dep(model.EcosystemNPM, "workspace", "workspace:*"),
+		dep(model.EcosystemNPM, "ranged", "^1.2.3"),
+	}
+	client := New(srv.URL, srv.Client(), 10, nil)
+	got, err := client.Query(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if n := atomic.LoadInt64(&batchCalls); n != 0 {
+		t.Fatalf("non-registry versions must not be queried, got %d batch calls", n)
+	}
+	for _, dep := range deps {
+		if entries, ok := got[dep.PURL]; !ok || len(entries) != 0 {
+			t.Fatalf("unqueryable dependency must map to an empty result: %s %+v", dep.PURL, entries)
+		}
+	}
+}
+
+func TestQueryable(t *testing.T) {
+	cases := []struct {
+		dep  model.Dependency
+		want bool
+	}{
+		{dep(model.EcosystemNPM, "lodash", "4.17.20"), true},
+		{dep(model.EcosystemNPM, "lodash", "4.17.20-beta.1"), true},
+		{dep(model.EcosystemNPM, "local", "file:../local"), false},
+		{dep(model.EcosystemNPM, "workspace", "workspace:*"), false},
+		{dep(model.EcosystemNPM, "ranged", "^1.2.3"), false},
+		{dep(model.EcosystemGo, "github.com/go-chi/chi/v5", "v5.0.0"), true},
+		{dep(model.EcosystemGo, "github.com/go-chi/chi/v5", "v5"), false},
+	}
+	for _, tc := range cases {
+		if got := Queryable(tc.dep); got != tc.want {
+			t.Errorf("%s@%s: got %v, want %v", tc.dep.Name, tc.dep.Version, got, tc.want)
+		}
+	}
+}
+
 func TestFileCacheServesSecondQuery(t *testing.T) {
 	idsFor := func(name, _ string) []string {
 		if name == "vulnerable" {
@@ -276,5 +414,22 @@ func TestFileCacheExpiry(t *testing.T) {
 	now = now.Add(2 * time.Hour)
 	if _, ok := cache.Get("pkg:npm/x@1.0.0"); ok {
 		t.Fatal("expired entry must miss")
+	}
+}
+
+func TestFileCacheOverwriteAndCorruption(t *testing.T) {
+	cache := NewFileCache(t.TempDir(), time.Hour)
+	cache.Put("pkg:npm/x@1.0.0", []Vulnerability{{ID: "GHSA-1"}})
+	cache.Put("pkg:npm/x@1.0.0", []Vulnerability{{ID: "GHSA-2"}})
+	vulns, ok := cache.Get("pkg:npm/x@1.0.0")
+	if !ok || len(vulns) != 1 || vulns[0].ID != "GHSA-2" {
+		t.Fatalf("overwritten entry = %+v, ok=%v", vulns, ok)
+	}
+	// A partial or corrupt entry is a miss, never a wrong vulnerability.
+	if err := os.WriteFile(cache.path("pkg:npm/x@1.0.0"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get("pkg:npm/x@1.0.0"); ok {
+		t.Fatal("corrupt entry must miss")
 	}
 }

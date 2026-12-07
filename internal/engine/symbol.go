@@ -14,7 +14,7 @@ import (
 // applySymbolReachability marks Go SCA findings confirmed by govulncheck and
 // records the vulnerable symbol plus the call path as evidence. Symbol hits
 // become ReachabilitySymbol; module-level hits become ReachabilityModule.
-func applySymbolReachability(findings []model.Finding, hits []govulncheck.Finding, directByPURL map[string]bool) int {
+func applySymbolReachability(findings []model.Finding, hits []govulncheck.Finding) int {
 	matched := 0
 	for i := range findings {
 		f := &findings[i]
@@ -25,10 +25,13 @@ func applySymbolReachability(findings []model.Finding, hits []govulncheck.Findin
 		if !ok {
 			continue
 		}
-		f.Reachability = level
-		reachable := true
-		f.Reachable = &reachable
-		f.Priority = priority(f.Severity, directByPURL[f.Package.PURL], level)
+		state := model.ReachabilityConfirmed
+		confidence := model.ConfidenceHigh
+		if level == model.ReachabilityModule {
+			state = model.ReachabilityProbable
+			confidence = model.ConfidenceMedium
+		}
+		setReachability(f, level, state, confidence, true)
 		if f.Evidence == nil {
 			f.Evidence = map[string]any{}
 		}
@@ -97,7 +100,6 @@ func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Findin
 		if name == "stdlib" {
 			title = fmt.Sprintf("%s in the Go standard library", hit.OSVID)
 		}
-		reachable := true
 		evidence := map[string]any{"symbol_reachable": level == model.ReachabilitySymbol}
 		if level == model.ReachabilityModule {
 			evidence["module_reachable"] = true
@@ -109,16 +111,14 @@ func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Findin
 			evidence["call_path"] = strings.Join(hit.CallPath, " -> ")
 		}
 		refs := append([]string{hit.OSVID}, hit.Aliases...)
-		findings = append(findings, model.Finding{
+		finding := model.Finding{
 			Fingerprint:  model.Fingerprint("sca", "pkg:golang/"+name, hit.OSVID),
 			Source:       model.SourceSCA,
 			Type:         model.TypeVulnerableDependency,
 			Title:        title,
 			Description:  hit.Summary,
 			Severity:     hit.Severity,
-			Priority:     priority(hit.Severity, false, level),
 			Reachability: level,
-			Reachable:    &reachable,
 			ExternalRefs: refs,
 			CVSSScore:    hit.CVSSScore,
 			CVSSVector:   hit.CVSSVector,
@@ -130,22 +130,33 @@ func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Findin
 				PURL:      "pkg:golang/" + name,
 			},
 			Evidence: evidence,
-		})
+		}
+		state := model.ReachabilityConfirmed
+		confidence := model.ConfidenceHigh
+		if level == model.ReachabilityModule {
+			state = model.ReachabilityProbable
+			confidence = model.ConfidenceMedium
+		}
+		setReachability(&finding, level, state, confidence, true)
+		findings = append(findings, finding)
 		added++
 	}
 	return findings, added
 }
 
 // anyFindingMatchesHit reports whether a finding already covers the hit's
-// vulnerability (by OSV ID or any alias).
+// vulnerability in the same module. The module check matters: a shared CVE
+// alias must not make the hit for module B look covered by a finding for
+// module A.
 func anyFindingMatchesHit(findings []model.Finding, hit govulncheck.Finding) bool {
 	refs := append([]string{hit.OSVID}, hit.Aliases...)
 	for _, f := range findings {
-		if f.Package != nil && f.Package.Ecosystem == model.EcosystemGo {
-			for _, ref := range refs {
-				if slices.Contains(f.ExternalRefs, ref) {
-					return true
-				}
+		if f.Package == nil || f.Package.Ecosystem != model.EcosystemGo || f.Package.Name != hit.Module {
+			continue
+		}
+		for _, ref := range refs {
+			if slices.Contains(f.ExternalRefs, ref) {
+				return true
 			}
 		}
 	}

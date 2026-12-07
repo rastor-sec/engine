@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"syscall"
@@ -27,11 +28,65 @@ import (
 	"github.com/rastor-sec/engine/internal/vulnsymbols"
 )
 
-// version is the engine version, injectable at build time with -ldflags.
-var version = "0.9.0"
+// version is the engine version, injectable at build time with -ldflags. The
+// default is deliberately "dev" so a local build does not impersonate a
+// release; buildVersion falls back to the module version recorded by
+// `go install`.
+var version = "dev"
+
+// buildVersion returns the injected version or, for `go install`, the module
+// version recorded in the binary's build info. The leading "v" is removed so
+// reports use the same format as release ldflags.
+func buildVersion() string {
+	if version != "" && version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if v := info.Main.Version; v != "" && v != "(devel)" {
+			return strings.TrimPrefix(v, "v")
+		}
+	}
+	return "dev"
+}
+
+// CLI exit codes. They are part of the integration contract: a worker can
+// distinguish a policy decision from an incomplete scan or a runtime failure
+// without parsing stderr. Incomplete coverage takes precedence over a policy
+// failure because the finding set itself is not trustworthy.
+const (
+	exitSuccess    = 0
+	exitPolicy     = 1
+	exitUsage      = 2
+	exitIncomplete = 3
+	exitRuntime    = 4
+)
 
 // errGateFailed signals that the policy gate rejected the scan.
 var errGateFailed = errors.New("policy gate failed")
+
+// errIncomplete signals that the scan could not cover the repository. It is
+// distinct from a policy failure: the artifact is still written, but the scan
+// must not be treated as clean.
+var errIncomplete = errors.New("scan incomplete")
+
+// errUsage signals invalid CLI input (not a scan result).
+var errUsage = errors.New("invalid usage")
+
+// exitCode maps an error to the documented CLI exit code.
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return exitSuccess
+	case errors.Is(err, errIncomplete):
+		return exitIncomplete
+	case errors.Is(err, errGateFailed):
+		return exitPolicy
+	case errors.Is(err, errUsage):
+		return exitUsage
+	default:
+		return exitRuntime
+	}
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -40,36 +95,37 @@ func main() {
 	args := os.Args[1:]
 	if len(args) == 0 {
 		printUsage()
-		os.Exit(1)
+		os.Exit(exitUsage)
 	}
 
 	switch args[0] {
 	case "version", "--version", "-v":
-		fmt.Println(version)
+		fmt.Println(buildVersion())
 	case "dataset":
 		if err := runDataset(); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			os.Exit(exitRuntime)
 		}
 	case "scan":
 		if err := runScan(ctx, args[1:]); err != nil {
-			if errors.Is(err, errGateFailed) {
-				os.Exit(1)
+			// Policy failures are already summarized by the scan summary; an
+			// incomplete scan must say why it is not clean.
+			if !errors.Is(err, errGateFailed) {
+				fmt.Fprintln(os.Stderr, "error:", err)
 			}
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			os.Exit(exitCode(err))
 		}
 	case "serve":
 		if err := runServe(ctx, args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			os.Exit(exitRuntime)
 		}
 	case "help", "--help", "-h":
 		printUsage()
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", args[0])
 		printUsage()
-		os.Exit(1)
+		os.Exit(exitUsage)
 	}
 }
 
@@ -84,6 +140,9 @@ Usage:
   rastor help      Show this help
 
 Run "rastor scan --help" or "rastor serve --help" for options.
+
+Scan exit codes: 0 success, 1 policy gate, 2 usage, 3 incomplete coverage,
+4 runtime failure. Incomplete coverage takes precedence over a policy failure.
 `)
 }
 
@@ -102,6 +161,7 @@ func runScan(ctx context.Context, args []string) error {
 	compare := fs.String("compare", "", "previous JSON report to diff against")
 	baseline := fs.String("baseline", "", "previous JSON report; gate only on findings new since it")
 	policyPath := fs.String("policy", "", "policy file (.rastor.yml); exits 1 when the gate fails")
+	allowIncomplete := fs.Bool("allow-incomplete", false, "exit 0 even when the scan could not cover the repository")
 	var excludes []string
 	fs.Func("exclude", "relative path prefix to exclude (repeatable or comma-separated)", func(v string) error {
 		for _, prefix := range strings.Split(v, ",") {
@@ -113,7 +173,8 @@ func runScan(ctx context.Context, args []string) error {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: rastor scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--no-js-symbols] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Usage: rastor scan --path <dir> [--format json|sarif|cyclonedx] [--out <file>] [--exclude <prefix>]... [--compare <report.json>] [--baseline <report.json>] [--policy <file>] [--allow-incomplete] [--no-cache] [--no-secrets] [--no-threat-intel] [--no-govulncheck] [--no-js-symbols] [--quiet]")
+		fmt.Fprintln(os.Stderr, "Exit codes: 0 success, 1 policy gate, 2 usage, 3 incomplete coverage, 4 runtime failure.")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -140,6 +201,7 @@ func runScan(ctx context.Context, args []string) error {
 	var artifact []byte
 	var summary func() // prints the human summary on stderr
 	gateFailed := false
+	incomplete := false
 	switch *format {
 	case "json", "sarif":
 		eng := engine.New(cfg)
@@ -147,8 +209,9 @@ func runScan(ctx context.Context, args []string) error {
 			eng = engine.NewWithCache(cfg, nil)
 		}
 		result, err := eng.ScanWithOptions(ctx, engine.ScanOptions{
-			Path:     *path,
-			Excludes: excludes,
+			Path:          *path,
+			Excludes:      excludes,
+			EngineVersion: buildVersion(),
 			OnProgress: func(ev engine.ProgressEvent) {
 				if !*quiet {
 					fmt.Fprintf(os.Stderr, "[%s] %s\n", ev.Phase, ev.Message)
@@ -191,7 +254,7 @@ func runScan(ctx context.Context, args []string) error {
 			}
 		}
 		if *format == "sarif" {
-			artifact, err = report.SARIF(result.Findings, version)
+			artifact, err = report.SARIF(result.Findings, buildVersion())
 			if err != nil {
 				return fmt.Errorf("render sarif: %w", err)
 			}
@@ -201,28 +264,35 @@ func runScan(ctx context.Context, args []string) error {
 				return fmt.Errorf("render json: %w", err)
 			}
 		}
+		incomplete = !result.Inventory.Coverage.InventoryComplete
 		summary = func() {
-			printScanSummary(result.Stats, result.Warnings, result.Diff, result.Policy)
+			printScanSummary(result.Stats, result.Inventory.Coverage, result.Warnings, result.Diff, result.Policy)
 		}
 	case "cyclonedx":
 		inventory, warnings, err := manifests.Analyze(*path, excludes, cfg.MaxFileBytes)
 		if err != nil {
 			return err
 		}
-		artifact, err = report.CycloneDX(inventory, report.Options{EngineVersion: version})
+		// An SBOM-only run does not inspect source code. Say so instead of
+		// letting the zero-value coverage claim reachability was analyzed.
+		inventory.Coverage.AddReachabilityReason("reachability analysis not run for CycloneDX output")
+		inventory.Coverage.Finalize()
+		artifact, err = report.CycloneDX(inventory, report.Options{EngineVersion: buildVersion()})
 		if err != nil {
 			return fmt.Errorf("render cyclonedx: %w", err)
 		}
+		incomplete = !inventory.Coverage.InventoryComplete
 		summary = func() {
-			fmt.Fprintf(os.Stderr, "rastor %s\n", version)
+			fmt.Fprintf(os.Stderr, "rastor %s\n", buildVersion())
 			fmt.Fprintf(os.Stderr, "manifests:    %d\n", len(inventory.Manifests))
 			fmt.Fprintf(os.Stderr, "dependencies: %d\n", len(inventory.Dependencies))
+			printCoverage(inventory.Coverage)
 			for _, w := range warnings {
 				fmt.Fprintf(os.Stderr, "warning: %s: %s\n", w.Path, w.Err)
 			}
 		}
 	default:
-		return fmt.Errorf("unsupported format %q (use json, sarif or cyclonedx)", *format)
+		return fmt.Errorf("%w: unsupported format %q (use json, sarif or cyclonedx)", errUsage, *format)
 	}
 
 	if *out == "" {
@@ -237,14 +307,43 @@ func runScan(ctx context.Context, args []string) error {
 	if !*quiet {
 		summary()
 	}
+	if incomplete && !*allowIncomplete {
+		return fmt.Errorf("%w: the artifact is valid but the repository was not fully analyzed; fix the coverage reasons or pass --allow-incomplete", errIncomplete)
+	}
 	if gateFailed {
 		return fmt.Errorf("%w: see the policy summary", errGateFailed)
 	}
 	return nil
 }
 
-func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, pol *policy.Result) {
-	fmt.Fprintf(os.Stderr, "rastor %s\n", version)
+// printCoverage renders the honesty-critical coverage block.
+func printCoverage(coverage model.Coverage) {
+	inventoryStatus := "COMPLETE"
+	if !coverage.InventoryComplete {
+		inventoryStatus = "INCOMPLETE"
+	}
+	reachStatus := "COMPLETE"
+	if !coverage.ReachabilityComplete {
+		reachStatus = "INCOMPLETE"
+	}
+	fmt.Fprintf(os.Stderr, "coverage:    inventory %s, reachability %s\n", inventoryStatus, reachStatus)
+	fmt.Fprintf(os.Stderr, "  manifests: %d parsed of %d (%d failed, %d skipped)\n",
+		coverage.ManifestsParsed, coverage.ManifestsDiscovered, coverage.ManifestsFailed, coverage.ManifestsSkipped)
+	fmt.Fprintf(os.Stderr, "  sources:   %d inspected (%d skipped)\n",
+		coverage.SourceFilesInspected, coverage.SourceFilesSkipped)
+	for _, reason := range coverage.Reasons {
+		fmt.Fprintf(os.Stderr, "  inventory: %s\n", reason)
+	}
+	for _, reason := range coverage.ReachabilityReasons {
+		fmt.Fprintf(os.Stderr, "  reachability: %s\n", reason)
+	}
+	for _, limit := range coverage.LimitsReached {
+		fmt.Fprintf(os.Stderr, "  limit:     %s\n", limit)
+	}
+}
+
+func printScanSummary(stats engine.Stats, coverage model.Coverage, warnings []string, diff *engine.Diff, pol *policy.Result) {
+	fmt.Fprintf(os.Stderr, "rastor %s (report schema %d)\n", buildVersion(), engine.ReportSchemaVersion)
 	fmt.Fprintf(os.Stderr, "dependencies: %d\n", stats.Dependencies)
 	fmt.Fprintf(os.Stderr, "findings:     %d", stats.Findings)
 	if stats.Reachable > 0 {
@@ -264,6 +363,7 @@ func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, 
 		fmt.Fprintf(os.Stderr, " (%d KEV)", stats.KEVFindings)
 	}
 	fmt.Fprintln(os.Stderr)
+	printCoverage(coverage)
 	severities := make([]string, 0, len(stats.BySeverity))
 	for sev := range stats.BySeverity {
 		severities = append(severities, sev)
@@ -273,6 +373,13 @@ func printScanSummary(stats engine.Stats, warnings []string, diff *engine.Diff, 
 	})
 	for _, sev := range severities {
 		fmt.Fprintf(os.Stderr, "  %-8s %d\n", sev, stats.BySeverity[sev])
+	}
+	if len(stats.ReachabilityStates) > 0 {
+		fmt.Fprintf(os.Stderr, "reachability: %d confirmed, %d probable, %d not reachable, %d unknown\n",
+			stats.ReachabilityStates[string(model.ReachabilityConfirmed)],
+			stats.ReachabilityStates[string(model.ReachabilityProbable)],
+			stats.ReachabilityStates[string(model.ReachabilityNotReachable)],
+			stats.ReachabilityStates[string(model.ReachabilityUnknownState)])
 	}
 	if diff != nil {
 		fmt.Fprintf(os.Stderr, "diff: new %d, resolved %d, persistent %d\n",
@@ -300,6 +407,11 @@ func readReport(path string) (engine.Report, error) {
 	var report engine.Report
 	if err := json.Unmarshal(data, &report); err != nil {
 		return engine.Report{}, fmt.Errorf("invalid report: %w", err)
+	}
+	if report.SchemaVersion > engine.ReportSchemaVersion {
+		return engine.Report{}, fmt.Errorf(
+			"report schema %d is newer than this engine supports (%d); upgrade rastor",
+			report.SchemaVersion, engine.ReportSchemaVersion)
 	}
 	return report, nil
 }
@@ -358,7 +470,7 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	defer st.Close()
 
-	handler := api.New(st, engine.New(cfg), version, api.Options{
+	handler := api.New(st, engine.New(cfg), buildVersion(), api.Options{
 		Token:     cfg.APIToken,
 		Insecure:  cfg.APIInsecure,
 		ScanRoot:  scanRoot,
@@ -375,9 +487,9 @@ func runServe(ctx context.Context, args []string) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 	if cfg.APIInsecure && cfg.APIToken == "" {
-		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (INSECURE: no API token)\n", version, *addr)
+		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (INSECURE: no API token)\n", buildVersion(), *addr)
 	} else {
-		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (scan root %s)\n", version, *addr, scanRoot)
+		fmt.Fprintf(os.Stderr, "rastor %s listening on %s (scan root %s)\n", buildVersion(), *addr, scanRoot)
 	}
 
 	select {

@@ -4,14 +4,28 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+importers:
+  .:
+    dependencies:
+      express:
+        specifier: ^4.19.2
+        version: 4.19.2
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.11.0
+
 packages:
-  /accepts@1.3.8:
+  '@types/node@20.11.0':
     resolution: {integrity: sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
-  /express@4.16.0:
+  accepts@1.3.8:
     resolution: {integrity: sha512-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+  express@4.19.2:
+    resolution: {integrity: sha512-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
 
 snapshots:
-  /accepts@1.3.8: {}
-  /express@4.16.0:
+  '@types/node@20.11.0': {}
+  accepts@1.3.8: {}
+  express@4.19.2:
     dependencies:
       accepts: 1.3.8

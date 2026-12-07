@@ -23,6 +23,10 @@ import (
 type Usage struct {
 	// Imported is true when the package is imported anywhere.
 	Imported bool
+	// Dynamic is true when the package is loaded through a dynamic import().
+	// Symbols accessed through the returned namespace cannot be resolved
+	// statically, so a missing symbol is not evidence of absence.
+	Dynamic bool
 	// Symbols are the package symbols the project calls (function names or
 	// members), or explicitly extracts through require chains. "default"
 	// appears when the default export is called.
@@ -115,6 +119,7 @@ func mergeUsage(into map[string]*Usage, pkg string, usage *Usage) {
 		into[pkg] = existing
 	}
 	existing.Imported = existing.Imported || usage.Imported
+	existing.Dynamic = existing.Dynamic || usage.Dynamic
 	for symbol := range usage.Symbols {
 		existing.Symbols[symbol] = true
 	}

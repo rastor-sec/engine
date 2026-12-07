@@ -17,6 +17,9 @@ coverage.out
 **/.engine-work/
 **/.rastor-work/
 
+# Local datasets (large, downloaded for analysis; never commit)
+.datasets/
+
 # Local configuration
 .env
 *.local

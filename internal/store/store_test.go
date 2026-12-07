@@ -34,6 +34,8 @@ func testStore(t *testing.T) *Store {
 
 func sampleReport(target string, fingerprints ...string) engine.Report {
 	report := engine.Report{
+		SchemaVersion: engine.ReportSchemaVersion,
+		EngineVersion: "test",
 		Inventory: model.Inventory{
 			Path: target,
 			Dependencies: []model.Dependency{
@@ -47,30 +49,46 @@ func sampleReport(target string, fingerprints ...string) engine.Report {
 	for _, fp := range fingerprints {
 		reachable := true
 		report.Findings = append(report.Findings, model.Finding{
-			Fingerprint:  fp,
-			Source:       model.SourceSCA,
-			Type:         model.TypeVulnerableDependency,
-			Title:        "CVE-test in lodash",
-			Severity:     model.SeverityHigh,
-			Priority:     88,
-			ExternalRefs: []string{"CVE-test"},
-			FixVersion:   "4.17.21",
-			ToolVersion:  "osv",
-			Reachability: model.ReachabilitySymbol,
-			Reachable:    &reachable,
+			Fingerprint:            fp,
+			Source:                 model.SourceSCA,
+			Type:                   model.TypeVulnerableDependency,
+			Title:                  "CVE-test in lodash",
+			Severity:               model.SeverityHigh,
+			Priority:               88,
+			ExternalRefs:           []string{"CVE-test"},
+			FixVersion:             "4.17.21",
+			ToolVersion:            "osv",
+			Direct:                 true,
+			DependencyScope:        model.ScopeProduction,
+			Reachability:           model.ReachabilitySymbol,
+			ReachabilityState:      model.ReachabilityConfirmed,
+			ReachabilityConfidence: model.ConfidenceHigh,
+			PriorityExplanation:    "severity +80; reachability +15",
+			Reachable:              &reachable,
 			Package: &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash",
 				Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"},
 			Evidence: map[string]any{"file": "package-lock.json"},
 		})
 	}
+	report.Inventory.Coverage = model.Coverage{
+		Complete:             true,
+		InventoryComplete:    true,
+		ReachabilityComplete: true,
+		ManifestsDiscovered:  1,
+		ManifestsParsed:      1,
+		Dependencies:         1,
+		DirectDependencies:   1,
+		SourceFilesInspected: 1,
+	}
 	report.Stats = engine.Stats{
-		Dependencies: 1,
-		Findings:     len(report.Findings),
-		BySeverity:   map[string]int{"high": len(report.Findings)},
-		BySource:     map[string]int{"sca": len(report.Findings)},
-		Reachable:    len(report.Findings),
-		Reachability: map[string]int{"symbol": len(report.Findings)},
-		DurationMS:   5,
+		Dependencies:       1,
+		Findings:           len(report.Findings),
+		BySeverity:         map[string]int{"high": len(report.Findings)},
+		BySource:           map[string]int{"sca": len(report.Findings)},
+		Reachable:          len(report.Findings),
+		Reachability:       map[string]int{"symbol": len(report.Findings)},
+		ReachabilityStates: map[string]int{"confirmed": len(report.Findings)},
+		DurationMS:         5,
 	}
 	return report
 }
@@ -100,6 +118,15 @@ func TestSaveScanAndQuery(t *testing.T) {
 	if summaries[0].Reachability["symbol"] != 2 {
 		t.Errorf("reachability summary: %+v", summaries[0].Reachability)
 	}
+	if summaries[0].ReachabilityStates["confirmed"] != 2 {
+		t.Errorf("reachability states summary: %+v", summaries[0].ReachabilityStates)
+	}
+	if !summaries[0].Coverage.InventoryComplete {
+		t.Errorf("coverage summary: %+v", summaries[0].Coverage)
+	}
+	if summaries[0].SchemaVersion != engine.ReportSchemaVersion || summaries[0].EngineVersion != "test" {
+		t.Errorf("versions: schema=%d engine=%q", summaries[0].SchemaVersion, summaries[0].EngineVersion)
+	}
 
 	summary, err := st.GetScan(ctx, scanID)
 	if err != nil || summary.ID != scanID {
@@ -115,6 +142,10 @@ func TestSaveScanAndQuery(t *testing.T) {
 	}
 	if findings[0].Reachability != model.ReachabilitySymbol {
 		t.Errorf("reachability roundtrip: %q", findings[0].Reachability)
+	}
+	if findings[0].ReachabilityState != model.ReachabilityConfirmed ||
+		findings[0].PriorityExplanation == "" || findings[0].DependencyScope != model.ScopeProduction {
+		t.Errorf("finding payload roundtrip: %+v", findings[0])
 	}
 
 	deps, err := st.ScanDependencies(ctx, scanID)

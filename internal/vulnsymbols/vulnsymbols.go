@@ -20,6 +20,19 @@ import (
 //go:embed data.json
 var dataJSON []byte
 
+// Confidence describes how an entry was produced. Human-reviewed entries can
+// support a confirmed reachability conclusion; machine-assisted entries can
+// only support probable evidence.
+type Confidence string
+
+const (
+	// ConfidenceHuman means the mapping was reviewed against the advisory.
+	ConfidenceHuman Confidence = "human"
+	// ConfidenceAssisted means the mapping was generated or assisted and has
+	// not been human-verified.
+	ConfidenceAssisted Confidence = "assisted"
+)
+
 // Entry describes the symbols affected by one advisory.
 type Entry struct {
 	// Package is the npm package name.
@@ -32,6 +45,9 @@ type Entry struct {
 	Note string `json:"note"`
 	// Source is the advisory the entry is derived from.
 	Source string `json:"source"`
+	// Confidence is human or assisted. Empty defaults to human for the
+	// original hand-curated dataset.
+	Confidence Confidence `json:"confidence,omitempty"`
 }
 
 var (
@@ -51,6 +67,14 @@ func Load() ([]Entry, error) {
 		for i, entry := range parsed {
 			if entry.Package == "" || len(entry.Aliases) == 0 {
 				loadErr = fmt.Errorf("vulnsymbols entry %d: package and aliases are required", i)
+				return
+			}
+			switch entry.Confidence {
+			case "":
+				parsed[i].Confidence = ConfidenceHuman
+			case ConfidenceHuman, ConfidenceAssisted:
+			default:
+				loadErr = fmt.Errorf("vulnsymbols entry %d: unknown confidence %q", i, entry.Confidence)
 				return
 			}
 		}

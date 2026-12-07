@@ -58,6 +58,11 @@ func (c *FileCache) Get(purl string) ([]Vulnerability, bool) {
 }
 
 // Put stores a lookup. Write failures are ignored: the cache is advisory.
+//
+// Entries are written to a temporary file and renamed into place so a shared
+// cache can be read by concurrent workers without observing partial JSON. A
+// worker may mount the cache read-only; in that case Put fails silently and the
+// lookup is simply repeated.
 func (c *FileCache) Put(purl string, vulns []Vulnerability) {
 	if err := os.MkdirAll(c.Dir, 0o755); err != nil {
 		return
@@ -67,5 +72,27 @@ func (c *FileCache) Put(purl string, vulns []Vulnerability) {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(c.path(purl), data, 0o644)
+	name := c.path(purl)
+	tmp, err := os.CreateTemp(c.Dir, ".osv-*.tmp")
+	if err != nil {
+		return
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		return
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		return
+	}
+	if err := os.Rename(tmpName, name); err != nil {
+		// Some platforms refuse to replace an existing destination. Removing
+		// the old entry only causes a cache miss, never a wrong result.
+		_ = os.Remove(name)
+		_ = os.Rename(tmpName, name)
+	}
 }

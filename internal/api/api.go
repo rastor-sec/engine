@@ -186,7 +186,11 @@ func clientIP(r *http.Request) string {
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":                "ok",
+		"engine_version":        s.version,
+		"report_schema_version": engine.ReportSchemaVersion,
+	})
 }
 
 type createScanRequest struct {
@@ -213,7 +217,11 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), scanTimeout)
 	defer cancel()
 
-	result, err := s.engine.Scan(ctx, scanPath, req.Excludes)
+	result, err := s.engine.ScanWithOptions(ctx, engine.ScanOptions{
+		Path:          scanPath,
+		Excludes:      req.Excludes,
+		EngineVersion: s.version,
+	})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "scan_failed", err.Error())
 		return
@@ -224,9 +232,13 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"scan_id":  scanID,
-		"stats":    result.Stats,
-		"warnings": result.Warnings,
+		"scan_id":        scanID,
+		"schema_version": result.SchemaVersion,
+		"engine_version": result.EngineVersion,
+		"complete":       result.Inventory.Coverage.Complete,
+		"stats":          result.Stats,
+		"coverage":       result.Inventory.Coverage,
+		"warnings":       result.Warnings,
 	})
 }
 

@@ -16,6 +16,7 @@ func goFinding(purl string) model.Finding {
 		Type:         model.TypeVulnerableDependency,
 		Title:        "GO-2026-0001 in github.com/go-chi/chi/v5",
 		Severity:     model.SeverityHigh,
+		Direct:       true,
 		Priority:     88,
 		ExternalRefs: []string{"CVE-2026-11111", "GHSA-aaaa-bbbb-cccc"},
 		Package: &model.PackageRef{
@@ -42,9 +43,8 @@ func hit() govulncheck.Finding {
 func TestApplySymbolReachability(t *testing.T) {
 	purl := "pkg:golang/github.com/go-chi/chi/v5@v5.5.0"
 	findings := []model.Finding{goFinding(purl)}
-	direct := map[string]bool{purl: true}
 
-	matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}, direct)
+	matched := applySymbolReachability(findings, []govulncheck.Finding{hit()})
 	if matched != 1 {
 		t.Fatalf("matched: %d", matched)
 	}
@@ -61,9 +61,15 @@ func TestApplySymbolReachability(t *testing.T) {
 	if f.Evidence["call_path"] != "main -> middleware.Foo" {
 		t.Errorf("call path evidence: %+v", f.Evidence)
 	}
-	// high(80) * direct(1.10) * reachable(1.15) = 101 -> capped 100.
+	// high(80) * direct(1.10) * confirmed(1.15) = 101 -> capped 100.
 	if f.Priority != 100 {
 		t.Fatalf("priority: %d", f.Priority)
+	}
+	if f.ReachabilityState != model.ReachabilityConfirmed || f.ReachabilityConfidence != model.ConfidenceHigh {
+		t.Fatalf("state: %q confidence: %q", f.ReachabilityState, f.ReachabilityConfidence)
+	}
+	if f.PriorityExplanation == "" || len(f.PriorityFactors) == 0 {
+		t.Fatal("priority must be explainable")
 	}
 }
 
@@ -94,6 +100,25 @@ func TestAddUnmatchedGovulncheckStdlib(t *testing.T) {
 	}
 }
 
+func TestAddUnmatchedGovulncheckRequiresSameModule(t *testing.T) {
+	existing := goFinding("pkg:golang/github.com/go-chi/chi/v5@v5.5.0")
+	existing.ExternalRefs = []string{"GO-2026-0001", "CVE-2026-11111"}
+	other := govulncheck.Finding{
+		OSVID:    "GO-2026-0001",
+		Aliases:  []string{"CVE-2026-11111"},
+		Module:   "github.com/other/module",
+		Function: "Do",
+		CallPath: []string{"main", "Do"},
+	}
+	out, added := addUnmatchedGovulncheck([]model.Finding{existing}, []govulncheck.Finding{other})
+	if added != 1 || len(out) != 2 {
+		t.Fatalf("a shared CVE alias in another module must not suppress the hit: added=%d out=%d", added, len(out))
+	}
+	if out[1].Package == nil || out[1].Package.Name != "github.com/other/module" {
+		t.Fatalf("added finding package: %+v", out[1].Package)
+	}
+}
+
 func TestGoModulePresentAcceptsWorkspace(t *testing.T) {
 	root := t.TempDir()
 	if goModulePresent(root) {
@@ -113,7 +138,7 @@ func TestApplySymbolReachabilityRequiresReferenceMatch(t *testing.T) {
 	mismatch := hit()
 	mismatch.Aliases = []string{"CVE-2026-99999"}
 	mismatch.OSVID = "GO-2026-9999"
-	if matched := applySymbolReachability(findings, []govulncheck.Finding{mismatch}, nil); matched != 0 {
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{mismatch}); matched != 0 {
 		t.Fatal("unrelated vulnerability must not annotate the finding")
 	}
 	if findings[0].Reachable != nil {
@@ -125,7 +150,7 @@ func TestApplySymbolReachabilitySkipsNonGo(t *testing.T) {
 	f := goFinding("pkg:golang/github.com/go-chi/chi/v5@v5.5.0")
 	f.Package = &model.PackageRef{Ecosystem: model.EcosystemNPM, Name: "lodash", Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20"}
 	findings := []model.Finding{f}
-	if matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}, nil); matched != 0 {
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{hit()}); matched != 0 {
 		t.Fatal("non-Go findings must not be annotated")
 	}
 }
@@ -137,7 +162,7 @@ func TestApplySymbolReachabilityModuleLevelHit(t *testing.T) {
 	moduleHit.Function = ""
 	moduleHit.CallPath = nil
 
-	if matched := applySymbolReachability(findings, []govulncheck.Finding{moduleHit}, map[string]bool{purl: true}); matched != 1 {
+	if matched := applySymbolReachability(findings, []govulncheck.Finding{moduleHit}); matched != 1 {
 		t.Fatalf("matched: %d", matched)
 	}
 	f := findings[0]
@@ -150,9 +175,12 @@ func TestApplySymbolReachabilityModuleLevelHit(t *testing.T) {
 	if f.Evidence["module_reachable"] != true {
 		t.Fatalf("module evidence: %+v", f.Evidence)
 	}
-	// high(80) * direct(1.10) * module(1.10) = 96.
-	if f.Priority != 96 {
+	// high(80) * direct(1.10) * probable(1.05) = 92.
+	if f.Priority != 92 {
 		t.Fatalf("priority: %d", f.Priority)
+	}
+	if f.ReachabilityState != model.ReachabilityProbable || f.ReachabilityConfidence != model.ConfidenceMedium {
+		t.Fatalf("state: %q confidence: %q", f.ReachabilityState, f.ReachabilityConfidence)
 	}
 }
 
@@ -163,9 +191,9 @@ func TestPriorityByEvidence(t *testing.T) {
 	}{
 		{model.ReachabilityUnknown, 88},
 		{model.ReachabilitySymbol, 100},
-		{model.ReachabilityModule, 96},
+		{model.ReachabilityModule, 92},
 		{model.ReachabilityImport, 92},
-		{model.ReachabilityNotUsed, 66},
+		{model.ReachabilityNotUsed, 52},
 	}
 	for _, tc := range cases {
 		if got := priority(model.SeverityHigh, true, tc.evidence); got != tc.want {

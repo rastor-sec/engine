@@ -199,9 +199,12 @@ func TestScanAnnotatesReachability(t *testing.T) {
 	if lodash.Evidence["symbol_source"] != "curated" {
 		t.Fatalf("symbol evidence: %+v", lodash.Evidence)
 	}
-	// high(80) * direct(1.10) * unreachable(0.75) = 66.
-	if lodash.Priority != 66 {
+	// high(80) * direct(1.10) * not-used(0.60) * fix(1.05) = 54.
+	if lodash.Priority != 54 {
 		t.Fatalf("priority: %d", lodash.Priority)
+	}
+	if lodash.ReachabilityState != model.ReachabilityNotReachable {
+		t.Fatalf("state: %q", lodash.ReachabilityState)
 	}
 	if report.Stats.SymbolFindings != 1 {
 		t.Fatalf("symbol stats: %d", report.Stats.SymbolFindings)
@@ -227,8 +230,8 @@ func TestScanDownweightsUnusedVulnerablePackage(t *testing.T) {
 	if f.Reachability != model.ReachabilityNotImported {
 		t.Fatalf("evidence: %q", f.Reachability)
 	}
-	// high(80) * direct(1.10) * unreachable(0.75) = 66.
-	if f.Priority != 66 {
+	// high(80) * direct(1.10) * not-imported(0.60) * fix(1.05) = 54.
+	if f.Priority != 54 {
 		t.Fatalf("priority: %d", f.Priority)
 	}
 }
@@ -287,7 +290,7 @@ func TestScanProducesFindings(t *testing.T) {
 	if f.Package == nil || f.Package.PURL != "pkg:npm/lodash@4.17.20" {
 		t.Errorf("package ref: %+v", f.Package)
 	}
-	if f.Priority != 88 { // high base 80, direct +10%
+	if f.Priority != 92 { // high base 80, direct +10%, fix available +5%
 		t.Errorf("priority: %d", f.Priority)
 	}
 	if f.Fingerprint == "" || len(f.Fingerprint) != 32 {
@@ -298,6 +301,58 @@ func TestScanProducesFindings(t *testing.T) {
 	}
 	if report.Stats.BySeverity["high"] != 1 {
 		t.Errorf("by severity: %+v", report.Stats.BySeverity)
+	}
+}
+
+func TestScanReportsIncompleteInventory(t *testing.T) {
+	root := t.TempDir()
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if report.Inventory.Coverage.InventoryComplete {
+		t.Fatalf("an empty repository must be incomplete: %+v", report.Inventory.Coverage)
+	}
+	if len(report.Warnings) == 0 {
+		t.Fatal("incompleteness must be surfaced as a warning")
+	}
+}
+
+func TestScanInventoriesPNPM9(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pnpm-lock.yaml", `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      express:
+        specifier: ^4.19.2
+        version: 4.19.2
+packages:
+  accepts@1.3.8:
+    resolution: {integrity: sha512-a}
+  express@4.19.2:
+    resolution: {integrity: sha512-b}
+snapshots:
+  accepts@1.3.8: {}
+  express@4.19.2:
+    dependencies:
+      accepts: 1.3.8
+`)
+	writeFile(t, root, "src/app.js", "const express = require('express')\nexpress()\n")
+	srv := fakeOSV(t)
+	report, err := NewWithCache(testConfig(t, srv.URL), nil).Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if report.Stats.Dependencies != 2 {
+		t.Fatalf("pnpm 9 dependencies: %d %+v", report.Stats.Dependencies, report.Inventory.Dependencies)
+	}
+	if !report.Inventory.Coverage.InventoryComplete {
+		t.Fatalf("coverage: %+v", report.Inventory.Coverage)
+	}
+	if report.Inventory.Coverage.SourceFilesInspected != 1 {
+		t.Fatalf("source coverage: %+v", report.Inventory.Coverage)
 	}
 }
 

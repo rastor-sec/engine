@@ -66,8 +66,8 @@ func TestSymbolReachabilityAbsentWhenUnused(t *testing.T) {
 	if notUsed, ok := f.Evidence["symbol_not_used"].([]string); !ok || len(notUsed) != 1 || notUsed[0] != "template" {
 		t.Fatalf("symbol_not_used: %+v", f.Evidence["symbol_not_used"])
 	}
-	// high(80) * direct(1.10) * unreachable(0.75) = 66.
-	if f.Priority != 66 {
+	// high(80) * direct(1.10) * not-used(0.60) * fix(1.05) = 54.
+	if f.Priority != 54 {
 		t.Fatalf("priority: %d", f.Priority)
 	}
 }

@@ -153,7 +153,44 @@ func analyzeFile(tokens []Token) map[string]*Usage {
 		case "require":
 			i = parseRequire(tokens, i, mark, markSymbol, locals, namespaces)
 		case "export":
-			i = parseReExport(tokens, i, mark, markSymbol)
+			i = parseReExport(tokens, i, mark)
+		}
+	}
+
+	// Member aliases: `const t = _.template` followed by `t(...)` is a real
+	// call of the affected symbol. Merely extracting the function is not
+	// evidence until the alias is invoked.
+	for i := 0; i+5 < len(tokens); i++ {
+		if !isDeclaration(tokens, i) || tokens[i+1].Kind != Ident ||
+			tokens[i+2].Text != "=" || tokens[i+3].Kind != Ident || tokens[i+4].Text != "." ||
+			tokens[i+5].Kind != Ident {
+			continue
+		}
+		alias := tokens[i+1].Text
+		base := tokens[i+3].Text
+		member := tokens[i+5].Text
+		if pkg, ok := namespaces[base]; ok {
+			locals[alias] = localImport{pkg: pkg, symbol: member}
+		} else if local, ok := locals[base]; ok && local.symbol == "default" {
+			locals[alias] = localImport{pkg: local.pkg, symbol: member}
+		}
+	}
+
+	// Namespace aliases: `const t = _` followed by `t.template()`.
+	for i := 0; i+3 < len(tokens); i++ {
+		if !isDeclaration(tokens, i) || tokens[i+1].Kind != Ident ||
+			tokens[i+2].Text != "=" || tokens[i+3].Kind != Ident {
+			continue
+		}
+		if i+4 < len(tokens) && tokens[i+4].Text == "." {
+			continue
+		}
+		alias := tokens[i+1].Text
+		base := tokens[i+3].Text
+		if pkg, ok := namespaces[base]; ok {
+			namespaces[alias] = pkg
+		} else if local, ok := locals[base]; ok && local.symbol == "default" {
+			namespaces[alias] = local.pkg
 		}
 	}
 
@@ -212,11 +249,16 @@ func parseImport(
 	if j >= len(tokens) {
 		return index
 	}
-	// Dynamic import: import('pkg') — usage without symbols.
+	// import.meta is a property access, not a module import.
+	if tokens[j].Text == "." {
+		return j
+	}
+	// Dynamic import: import('pkg') — the returned namespace can access any
+	// export at runtime, so the package is marked dynamic.
 	if tokens[j].Text == "(" {
 		if j+1 < len(tokens) && tokens[j+1].Kind == String {
 			if pkg := normalizePackage(tokens[j+1].Text); pkg != "" {
-				mark(pkg)
+				mark(pkg).Dynamic = true
 			}
 		}
 		return j
@@ -321,9 +363,15 @@ func parseRequire(
 	mark(pkg)
 	end := index + 3
 
-	// Member chain: require('pkg').member
+	// Member chain: require('pkg').member. Only a direct call is symbol
+	// evidence; an assignment becomes an alias that is resolved if called.
 	if end+1 < len(tokens) && tokens[end].Text == ")" && tokens[end+1].Text == "." && end+2 < len(tokens) && tokens[end+2].Kind == Ident {
-		markSymbol(pkg, tokens[end+2].Text)
+		member := tokens[end+2].Text
+		if end+3 < len(tokens) && tokens[end+3].Text == "(" {
+			markSymbol(pkg, member)
+		} else if index >= 3 && tokens[index-1].Text == "=" && tokens[index-2].Kind == Ident && isDeclaration(tokens, index-3) {
+			locals[tokens[index-2].Text] = localImport{pkg: pkg, symbol: member}
+		}
 		return end + 2
 	}
 
@@ -397,12 +445,11 @@ func isDeclaration(tokens []Token, index int) bool {
 }
 
 // parseReExport handles `export { a } from 'pkg'` and `export * from 'pkg'`.
-// Re-exported symbols are conservatively considered reachable through this
-// module.
-func parseReExport(tokens []Token, index int, mark func(string) *Usage, markSymbol func(string, string)) int {
+// A re-export proves the package is imported, but not that the vulnerable
+// symbol is ever called by this project.
+func parseReExport(tokens []Token, index int, mark func(string) *Usage) int {
 	end := index
 	spec := ""
-	var names []string
 	for k := index + 1; k < len(tokens) && k < index+400; k++ {
 		if tokens[k].Text == "from" && k+1 < len(tokens) && tokens[k+1].Kind == String {
 			spec = tokens[k+1].Text
@@ -413,17 +460,9 @@ func parseReExport(tokens []Token, index int, mark func(string) *Usage, markSymb
 			end = k
 			break
 		}
-		if tokens[k].Kind == Ident && tokens[k].Text != "type" && tokens[k].Text != "export" {
-			names = append(names, tokens[k].Text)
-		}
 	}
-	pkg := normalizePackage(spec)
-	if pkg == "" {
-		return end
-	}
-	mark(pkg)
-	for _, name := range names {
-		markSymbol(pkg, name)
+	if pkg := normalizePackage(spec); pkg != "" {
+		mark(pkg)
 	}
 	return end
 }
@@ -431,10 +470,11 @@ func parseReExport(tokens []Token, index int, mark func(string) *Usage, markSymb
 // normalizePackage reduces an import specifier to its package name.
 // Relative and absolute paths are ignored.
 func normalizePackage(spec string) string {
-	if spec == "" || strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") || strings.HasPrefix(spec, "~") || strings.HasPrefix(spec, "#") {
+	if spec == "" || strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") ||
+		strings.HasPrefix(spec, "~") || strings.HasPrefix(spec, "#") ||
+		strings.HasPrefix(spec, "node:") || strings.HasPrefix(spec, "@/") {
 		return ""
 	}
-	spec = strings.TrimPrefix(spec, "node:")
 	if strings.HasPrefix(spec, "@") {
 		parts := strings.SplitN(spec, "/", 3)
 		if len(parts) >= 2 {

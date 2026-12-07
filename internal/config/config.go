@@ -22,6 +22,10 @@ type Config struct {
 	OSVBatchSize int
 	// OSVCacheTTL is how long a vulnerability lookup is served from cache.
 	OSVCacheTTL time.Duration
+	// OSVCacheDir overrides where OSV lookups are cached. The cache contains
+	// only public OSV responses and may be shared between workers. When empty,
+	// the engine uses WorkDir/osv-cache.
+	OSVCacheDir string
 
 	// GitleaksPath is the path to the Gitleaks binary.
 	GitleaksPath string
@@ -120,6 +124,9 @@ func LoadFrom(getenv func(string) string) Config {
 	cfg.OSVTimeout = duration(getenv("OSV_TIMEOUT"), cfg.OSVTimeout)
 	cfg.OSVBatchSize = positiveInt(getenv("OSV_BATCH_SIZE"), cfg.OSVBatchSize)
 	cfg.OSVCacheTTL = duration(getenv("OSV_CACHE_TTL"), cfg.OSVCacheTTL)
+	if v := getenv("OSV_CACHE_DIR"); v != "" {
+		cfg.OSVCacheDir = v
+	}
 	if v := getenv("GITLEAKS_PATH"); v != "" {
 		cfg.GitleaksPath = v
 	}

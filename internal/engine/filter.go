@@ -30,6 +30,7 @@ func FilterReport(report Report, keep map[string]bool) Report {
 	}
 	report.Stats.Reachable = reachable
 	report.Stats.Reachability = countReachability(filtered)
+	report.Stats.ReachabilityStates = countReachabilityStates(filtered)
 	report.Stats.KEVFindings = kev
 	report.Stats.EPSSHigh = epssHigh
 	symbolFindings := 0

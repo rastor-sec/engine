@@ -18,27 +18,62 @@ var goSumLine = regexp.MustCompile(`^([\w./-]+(?:/v\d+)?)\s+(v\d+\.\d+\.\d+(?:[-
 
 // parseGoMod extracts the modules required by a go.mod file.
 //
-// Requirements in go.mod are the modules the project asked for, so they are
-// classified as direct. Comment lines (// and /* */) are ignored.
+// Requirements marked "// indirect" are transitive modules that the module
+// graph selected, so they are classified as transitive. Only require
+// directives are read: retract, exclude, replace and module lines may contain
+// version-like tokens but are not dependencies. Comment lines are ignored.
 func parseGoMod(data []byte) ([]model.Dependency, error) {
 	var deps []model.Dependency
+	inRequire := false
 	for _, line := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") {
 			continue
 		}
-		matches := goModRequire.FindStringSubmatch(line)
-		if matches == nil {
+		if inRequire {
+			if trimmed == ")" || strings.HasPrefix(trimmed, ") ") || strings.HasPrefix(trimmed, ")\t") {
+				inRequire = false
+				continue
+			}
+			if dep, ok := goRequirement(trimmed); ok {
+				deps = append(deps, dep)
+			}
 			continue
 		}
-		name := matches[1]
-		// Defensive: module paths never consist only of slashes.
-		if strings.Trim(name, "/.") == "" {
+		if trimmed != "require" && !strings.HasPrefix(trimmed, "require ") && !strings.HasPrefix(trimmed, "require(") {
 			continue
 		}
-		deps = append(deps, dependency(model.EcosystemGo, name, matches[2], true))
+		rest := strings.TrimSpace(strings.TrimPrefix(trimmed, "require"))
+		if rest == "" {
+			continue
+		}
+		if strings.HasPrefix(rest, "(") {
+			inRequire = true
+			continue
+		}
+		if dep, ok := goRequirement(rest); ok {
+			deps = append(deps, dep)
+		}
 	}
 	return deps, nil
+}
+
+// goRequirement parses one module requirement line (without the require
+// keyword) into a dependency.
+func goRequirement(line string) (model.Dependency, bool) {
+	matches := goModRequire.FindStringSubmatch(line)
+	if matches == nil {
+		return model.Dependency{}, false
+	}
+	name := matches[1]
+	// Defensive: module paths never consist only of slashes or dots.
+	if strings.Trim(name, "/.") == "" {
+		return model.Dependency{}, false
+	}
+	direct := !strings.Contains(line, "// indirect")
+	dep := dependency(model.EcosystemGo, name, matches[2], direct)
+	dep.Scope = model.ScopeProduction
+	return dep, true
 }
 
 // parseGoSum extracts every module checksum entry, which includes transitive

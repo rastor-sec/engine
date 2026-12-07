@@ -18,6 +18,7 @@ func TestLoadFromOverrides(t *testing.T) {
 		"OSV_API_BASE_URL":      "http://localhost:9000",
 		"OSV_TIMEOUT":           "10s",
 		"OSV_BATCH_SIZE":        "50",
+		"OSV_CACHE_DIR":         "/var/cache/rastor/osv",
 		"GITLEAKS_PATH":         "/usr/local/bin/gitleaks",
 		"TOOL_TIMEOUT":          "1m",
 		"SCAN_TIMEOUT":          "5m",
@@ -38,6 +39,9 @@ func TestLoadFromOverrides(t *testing.T) {
 	}
 	if cfg.OSVBatchSize != 50 {
 		t.Errorf("OSVBatchSize = %d", cfg.OSVBatchSize)
+	}
+	if cfg.OSVCacheDir != "/var/cache/rastor/osv" {
+		t.Errorf("OSVCacheDir = %q", cfg.OSVCacheDir)
 	}
 	if cfg.GitleaksPath != "/usr/local/bin/gitleaks" {
 		t.Errorf("GitleaksPath = %q", cfg.GitleaksPath)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/rastor-sec/engine/internal/config"
 	"github.com/rastor-sec/engine/internal/engine"
+	"github.com/rastor-sec/engine/internal/model"
 	"github.com/rastor-sec/engine/internal/store"
 )
 
@@ -140,9 +141,21 @@ func TestAPIRequiresToken(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("missing token must be rejected: %d", resp.StatusCode)
 	}
-	resp, _ = doJSON(t, http.MethodGet, srv.URL+"/healthz", nil, "")
+	resp, data := doJSON(t, http.MethodGet, srv.URL+"/healthz", nil, "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("health must not require a token: %d", resp.StatusCode)
+	}
+	var health struct {
+		Status              string `json:"status"`
+		EngineVersion       string `json:"engine_version"`
+		ReportSchemaVersion int    `json:"report_schema_version"`
+	}
+	if err := json.Unmarshal(data, &health); err != nil {
+		t.Fatalf("health payload: %v", err)
+	}
+	if health.Status != "ok" || health.EngineVersion != "test" ||
+		health.ReportSchemaVersion != engine.ReportSchemaVersion {
+		t.Fatalf("health payload = %+v", health)
 	}
 }
 
@@ -198,8 +211,12 @@ func TestAPIEndToEnd(t *testing.T) {
 		t.Fatalf("create scan: %d %s", resp.StatusCode, data)
 	}
 	var created struct {
-		ScanID string `json:"scan_id"`
-		Stats  struct {
+		ScanID        string         `json:"scan_id"`
+		SchemaVersion int            `json:"schema_version"`
+		EngineVersion string         `json:"engine_version"`
+		Complete      bool           `json:"complete"`
+		Coverage      model.Coverage `json:"coverage"`
+		Stats         struct {
 			Findings int `json:"findings"`
 		} `json:"stats"`
 	}
@@ -208,6 +225,12 @@ func TestAPIEndToEnd(t *testing.T) {
 	}
 	if created.ScanID == "" || created.Stats.Findings != 1 {
 		t.Fatalf("created: %s", data)
+	}
+	if created.SchemaVersion != engine.ReportSchemaVersion || created.EngineVersion != "test" || !created.Complete {
+		t.Fatalf("scan response must carry the report contract: %s", data)
+	}
+	if !created.Coverage.InventoryComplete || created.Coverage.ManifestsParsed != 2 {
+		t.Fatalf("scan response must explain coverage: %s", data)
 	}
 
 	// List and fetch the scan.
@@ -220,17 +243,35 @@ func TestAPIEndToEnd(t *testing.T) {
 		t.Fatalf("get scan: %d %s", resp.StatusCode, data)
 	}
 	var fetched struct {
-		ID     string `json:"id"`
-		Target string `json:"target"`
+		ID            string         `json:"id"`
+		Target        string         `json:"target"`
+		SchemaVersion int            `json:"schema_version"`
+		EngineVersion string         `json:"engine_version"`
+		Coverage      model.Coverage `json:"coverage"`
+		ReachState    map[string]int `json:"reachability_states"`
 	}
 	if err := json.Unmarshal(data, &fetched); err != nil || fetched.Target != root {
 		t.Fatalf("get scan payload: %v %s", err, data)
+	}
+	if fetched.SchemaVersion != engine.ReportSchemaVersion || fetched.EngineVersion != "test" {
+		t.Fatalf("persisted versions must roundtrip: %s", data)
+	}
+	if !fetched.Coverage.InventoryComplete {
+		t.Fatalf("persisted coverage must roundtrip: %s", data)
+	}
+	if len(fetched.ReachState) == 0 {
+		t.Fatalf("persisted reachability states must roundtrip: %s", data)
 	}
 
 	// Findings and dependencies.
 	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/findings", nil, testToken)
 	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("CVE-2021-0001")) {
 		t.Fatalf("scan findings: %d %s", resp.StatusCode, data)
+	}
+	for _, field := range []string{"priority_explanation", "reachability_state", "dependency_scope"} {
+		if !bytes.Contains(data, []byte(`"`+field+`"`)) {
+			t.Fatalf("stored finding must keep %s: %s", field, data)
+		}
 	}
 	resp, data = doJSON(t, http.MethodGet, srv.URL+"/v1/scans/"+created.ScanID+"/dependencies", nil, testToken)
 	if resp.StatusCode != http.StatusOK || !bytes.Contains(data, []byte("lodash")) {

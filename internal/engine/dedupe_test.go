@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rastor-sec/engine/internal/model"
@@ -49,8 +50,12 @@ func TestMergeFindings(t *testing.T) {
 		Evidence:     map[string]any{"module": "golang.org/x/text"},
 	}
 	merged := mergeFindings(existing, duplicate)
-	if merged.Severity != model.SeverityCritical || merged.Priority != 100 {
+	// The merged finding is rescored: critical base 95 with a fix (+5%) = 99.
+	if merged.Severity != model.SeverityCritical || merged.Priority != 99 {
 		t.Fatalf("severity/priority: %+v", merged)
+	}
+	if !strings.Contains(merged.PriorityExplanation, "fix_available") {
+		t.Fatalf("the score must be explained: %+v", merged.PriorityFactors)
 	}
 	if merged.CVSSScore == nil || *merged.CVSSScore != 9.8 {
 		t.Fatalf("cvss: %+v", merged.CVSSScore)

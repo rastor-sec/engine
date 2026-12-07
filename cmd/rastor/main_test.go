@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -117,11 +118,59 @@ func TestRunScanJSON(t *testing.T) {
 	if report.Stats.Dependencies != 2 {
 		t.Fatalf("dependencies: %d", report.Stats.Dependencies)
 	}
+	if report.SchemaVersion != engine.ReportSchemaVersion {
+		t.Fatalf("schema version: %d", report.SchemaVersion)
+	}
+	if report.EngineVersion != buildVersion() {
+		t.Fatalf("engine version: %q", report.EngineVersion)
+	}
 	if report.Stats.Findings != 1 {
 		t.Fatalf("findings: %d", report.Stats.Findings)
 	}
 	if report.Findings[0].FixVersion != "4.17.21" {
 		t.Fatalf("fix version: %q", report.Findings[0].FixVersion)
+	}
+}
+
+func TestExitCodeContract(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"success", nil, exitSuccess},
+		{"policy", fmt.Errorf("%w: blocking findings", errGateFailed), exitPolicy},
+		{"usage", fmt.Errorf("%w: bad flag", errUsage), exitUsage},
+		{"incomplete", fmt.Errorf("%w: missing lockfile", errIncomplete), exitIncomplete},
+		{"runtime", errors.New("network failed"), exitRuntime},
+		{"incomplete wins over policy", fmt.Errorf("%w: %v", errIncomplete, errGateFailed), exitIncomplete},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := exitCode(tc.err); got != tc.want {
+				t.Fatalf("exitCode(%v) = %d, want %d", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBuildVersionPrefersInjectedVersion(t *testing.T) {
+	previous := version
+	t.Cleanup(func() { version = previous })
+	version = "1.2.3"
+	if got := buildVersion(); got != "1.2.3" {
+		t.Fatalf("buildVersion() = %q, want the injected version", got)
+	}
+}
+
+func TestReadReportRejectsNewerSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.json")
+	data := fmt.Sprintf(`{"schema_version": %d}`, engine.ReportSchemaVersion+1)
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readReport(path); err == nil {
+		t.Fatal("a report from a newer schema must be rejected instead of misread")
 	}
 }
 
@@ -149,6 +198,88 @@ func TestRunScanCycloneDX(t *testing.T) {
 	}
 	if bom.Format != "CycloneDX" || bom.Version != "1.5" {
 		t.Fatalf("unexpected SBOM: %+v", bom)
+	}
+}
+
+func TestRunScanFailsWhenNoManifests(t *testing.T) {
+	srv := fakeOSV(t)
+	setupEnv(t, srv.URL)
+	root := t.TempDir()
+	out := filepath.Join(t.TempDir(), "report.json")
+
+	err := runScan(context.Background(), []string{
+		"--path", root, "--format", "json", "--out", out, "--no-cache", "--quiet",
+	})
+	if !errors.Is(err, errIncomplete) {
+		t.Fatalf("an empty repository must be reported as incomplete, got %v", err)
+	}
+	data, readErr := os.ReadFile(out)
+	if readErr != nil {
+		t.Fatalf("artifact must still be written: %v", readErr)
+	}
+	var report engine.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Inventory.Coverage.InventoryComplete {
+		t.Fatal("coverage must say the inventory is incomplete")
+	}
+}
+
+func TestRunScanAllowsIncompleteExplicitly(t *testing.T) {
+	srv := fakeOSV(t)
+	setupEnv(t, srv.URL)
+	root := t.TempDir()
+	out := filepath.Join(t.TempDir(), "report.json")
+
+	if err := runScan(context.Background(), []string{
+		"--path", root, "--format", "json", "--out", out, "--no-cache", "--quiet", "--allow-incomplete",
+	}); err != nil {
+		t.Fatalf("--allow-incomplete must permit the scan: %v", err)
+	}
+}
+
+func TestRunScanFailsWhenDeclaredDependenciesHaveNoLockfile(t *testing.T) {
+	srv := fakeOSV(t)
+	setupEnv(t, srv.URL)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "package.json"),
+		[]byte(`{"dependencies": {"lodash": "^4.17.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "report.json")
+
+	err := runScan(context.Background(), []string{
+		"--path", root, "--format", "json", "--out", out, "--no-cache", "--quiet",
+	})
+	if !errors.Is(err, errIncomplete) {
+		t.Fatalf("unresolved declared dependencies must be incomplete, got %v", err)
+	}
+	data, _ := os.ReadFile(out)
+	var report engine.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Inventory.Coverage.InventoryComplete {
+		t.Fatal("coverage must be incomplete without a lockfile")
+	}
+}
+
+func TestRunScanFailsWhenLockfileIsBroken(t *testing.T) {
+	srv := fakeOSV(t)
+	setupEnv(t, srv.URL)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "package-lock.json"),
+		[]byte(`{"lockfileVersion": 3, "packages": `), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "report.json")
+
+	err := runScan(context.Background(), []string{
+		"--path", root, "--format", "json", "--out", out, "--no-cache", "--quiet",
+	})
+	if !errors.Is(err, errIncomplete) {
+		t.Fatalf("a broken lockfile must be incomplete, got %v", err)
 	}
 }
 

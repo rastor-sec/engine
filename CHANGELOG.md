@@ -4,6 +4,71 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Report contract: every native JSON report starts with `schema_version` and
+  `engine_version`. The CLI rejects a newer schema for `--baseline` and
+  `--compare`, and the API/store persist both fields with the scan.
+  `engine_version` falls back to the module build info for `go install` and is
+  `dev` for untagged local builds.
+- Inventory coverage: every report records manifests discovered/parsed/failed/
+  skipped, unresolved declarations, unsupported ecosystems and source coverage.
+  An incomplete inventory is never reported as clean; the CLI exits 3 unless
+  `--allow-incomplete` is passed.
+- Reachability states (`confirmed`, `probable`, `not_reachable`, `unknown`) and
+  confidence. Negative conclusions require complete source coverage; dynamic
+  imports with computed module names are reported as coverage gaps, and a
+  literal `import('pkg')` keeps symbol absence `probable` because the namespace
+  can reach any export.
+- Explainable priority: every finding carries `priority_factors` and a
+  human-readable `priority_explanation`, including production/development scope,
+  directness, reachability, fix availability, KEV and EPSS.
+- The API and persisted scans return coverage, reachability states, dependency
+  scopes and the full finding payload.
+- `OSV_CACHE_DIR` supports a shared, read-only OSV cache between workers. Cache
+  entries are written atomically and remain advisory; a corrupt or missing entry
+  is a miss, never a false clean result.
+- `docs/SAAS.md` documents the hosted deployment boundary, sandbox requirements
+  and a pilot checklist. `docs/OPEN-CORE.md` and `TRADEMARK.md` define the
+  open-core and brand policy.
+
+### Changed
+
+- CLI exit codes are now part of the contract: 0 success, 1 policy gate, 2
+  usage, 3 incomplete inventory, 4 runtime failure. Incomplete coverage takes
+  precedence over a policy failure.
+- `POST /v1/scans` returns `complete`, `schema_version` and `engine_version` in
+  addition to `stats`, `coverage` and `warnings`. `/healthz` exposes the deployed
+  engine version and report schema for rollout checks.
+- The API is explicitly documented as single-tenant and internal: one bearer
+  token, no organization scoping, synchronous scans. It must not be exposed
+  directly to customers.
+- The engine remains MIT licensed; the trademark policy clarifies that the MIT
+  license does not grant rights to the Rastor name or logo.
+
+### Fixed
+
+- pnpm 9+ lockfiles (keys without a leading `/`) are parsed as YAML, including
+  importers, packages, snapshots, peer suffixes, scopes and dependency edges.
+  The previous lexical parser found zero dependencies and could produce a false
+  clean report.
+- Directness for `package-lock.json` falls back to the root/workspace
+  declarations in the lockfile when `package.json` is absent, so hoisted
+  transitive packages are no longer marked direct.
+- Python: PEP 503 name normalization, `Pipfile`/`Pipfile.lock` directness,
+  poetry groups and PEP 621 extras/markers; unpinned `Pipfile.lock` entries are
+  reported instead of silently skipped.
+- Go: govulncheck hits are matched to the same module before being treated as
+  duplicates, so a shared CVE alias cannot hide a finding in another module.
+- OSV: batch cardinality, empty/withdrawn IDs and detail ID mismatches fail
+  loudly instead of producing an empty (apparently clean) result.
+- A repository with no supported manifests now records an explicit coverage
+  reason instead of only setting `inventory_complete: false`.
+- The OSV file cache writes through a temporary file and rename, so concurrent
+  workers cannot observe partial JSON in a shared cache.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added

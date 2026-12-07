@@ -80,11 +80,94 @@ noise. The JSON report includes a `diff` section with `new`, `resolved` and
 
 | Code | Meaning |
 |---|---|
-| 0 | Scan completed; the policy passed (or no policy was used) |
-| 1 | Scan failed (network, parser, tool error) or the policy gate failed |
+| 0 | Scan completed with complete inventory coverage; the policy passed (or no policy was used) |
+| 1 | The policy gate blocked the scan |
+| 2 | Invalid CLI usage (unknown command, bad flag, unsupported format) |
+| 3 | Inventory coverage is incomplete and `--allow-incomplete` was not passed |
+| 4 | Runtime failure: OSV/network, parser, external tool, I/O or storage error |
+
+Incomplete coverage takes precedence over a policy failure: if the inventory is
+incomplete and the gate also fails, the process exits 3 because the finding set
+itself is not trustworthy. `--allow-incomplete` turns 3 into 0, but a policy
+failure still exits 1.
+
+An incomplete inventory — no manifests, an unparseable lockfile, a skipped file
+or unresolved declared versions — fails the run even when there are zero
+findings. The artifact is still written and `coverage.reasons` explains what was
+missing. Negative reachability conclusions are downgraded to `unknown` when
+source coverage is incomplete; that condition is reported in
+`coverage.reachability_reasons` but does not change the exit code by itself.
 
 CI summary lines are printed on stderr: dependencies, findings by severity,
-diff counters and the policy outcome.
+coverage, diff counters and the policy outcome.
+
+## Report contract
+
+Every report produced with `--format json` starts with two version fields:
+
+```json
+{
+  "schema_version": 1,
+  "engine_version": "0.9.0",
+  "inventory": { "coverage": { "complete": true, "inventory_complete": true } },
+  "findings": []
+}
+```
+
+- `schema_version` identifies the JSON contract. Additive fields do not bump it;
+  removing a field or changing its meaning does. Consumers must ignore unknown
+  fields and reject a schema newer than they support (the CLI already does this
+  for `--baseline` and `--compare`).
+- `engine_version` identifies the binary that produced the report. It is the
+  injected release version, the module version for `go install`, or `dev` for a
+  local build. Persist it with the scan so support can reproduce behavior.
+
+The API stores both fields and returns them in scan summaries. The persisted
+scan keeps the full finding payload, coverage, dependency scopes and SBOM edges;
+`engine_version` and `schema_version` are part of the scan record.
+
+## Consuming a scan from a service
+
+Exit code 0 and HTTP 201/200 are not, by themselves, proof of a clean scan.
+Always inspect the coverage block:
+
+1. Treat `coverage.inventory_complete == false` as **incomplete**, not clean.
+2. Render `coverage.reasons` and `coverage.reachability_reasons` to the user.
+3. Do not suppress findings based on a negative reachability state when
+   `coverage.reachability_complete` is false; the engine has already downgraded
+   those conclusions to `unknown`.
+4. Pass `--allow-incomplete` only when the caller explicitly accepts a partial
+   scan, and keep the incomplete badge in the product.
+5. Persist `schema_version`, `engine_version` and the complete report.
+
+`POST /v1/scans` returns `complete`, `coverage`, `schema_version` and
+`engine_version` next to `stats`, so a control plane does not need to parse the
+artifact. The API is single-tenant by design; see [SAAS.md](SAAS.md) before
+exposing it to customers.
+
+## Shared OSV cache
+
+`OSV_CACHE_DIR` points the OSV lookup cache at a directory that can be shared by
+workers; when unset it defaults to `<RASTOR_WORK_DIR>/osv-cache`. Cached data is
+public OSV output keyed by PURL, never customer source or findings. Entries are
+written atomically and expire according to `OSV_CACHE_TTL`; a corrupt or
+unreadable entry is a cache miss, not a false clean result.
+
+A shared cache is an optimization, not a trust boundary. If workers run for
+different tenants, mount the cache read-only or let a trusted refresher own the
+writes: a tenant that can write arbitrary empty entries could hide findings.
+The engine ignores write failures, so a read-only mount works without
+configuration changes.
+
+## Sandboxing external tools
+
+`gitleaks` and `govulncheck` are external binaries. In a hosted environment they
+must run inside the same ephemeral sandbox as the scan, with no customer
+credentials and restricted network access. `govulncheck` may download Go modules
+and `gitleaks` reads the checked-out tree; neither is a multi-tenant boundary.
+See [SAAS.md](SAAS.md) for a deployment checklist. `--no-secrets` and
+`--no-govulncheck` disable the optional tools when a sandbox cannot support
+them.
 
 ## Suppressions
 
@@ -122,3 +205,7 @@ docker run --rm \
   ghcr.io/rastor-sec/engine:latest \
   scan --path /src --format json --out /out/report.json
 ```
+
+This command is a convenience for a trusted local checkout, not a multi-tenant
+sandbox. For untrusted repositories apply the isolation and egress rules in
+[SAAS.md](SAAS.md).

@@ -111,6 +111,66 @@ member([])
 	}
 }
 
+func TestBuiltinsAndAliasesAreNotPackages(t *testing.T) {
+	got := analyzeSource(`
+const fs = require('node:fs')
+import path from 'node:path'
+import Button from '@/components/Button'
+`)
+	for _, pkg := range []string{"fs", "path", "@/components/Button"} {
+		if _, ok := got[pkg]; ok {
+			t.Errorf("%q must not be treated as an npm package: %v", pkg, got)
+		}
+	}
+	if len(got) != 0 {
+		t.Fatalf("no package should be recorded: %v", got)
+	}
+}
+
+func TestMemberAliasesRequireACall(t *testing.T) {
+	got := analyzeSource(`
+const _ = require('lodash')
+const t = _.template
+`)
+	if _, ok := got["lodash"]; !ok {
+		t.Fatalf("require must mark the package imported: %v", got)
+	}
+	if len(got["lodash"]) != 0 {
+		t.Fatalf("extracting a member is not a call: %v", got["lodash"])
+	}
+
+	got = analyzeSource(`
+const _ = require('lodash')
+const t = _.template
+t('x')
+`)
+	if !reflect.DeepEqual(got["lodash"], []string{"template"}) {
+		t.Fatalf("calling the alias must be symbol evidence: %v", got["lodash"])
+	}
+}
+
+func TestNamespaceAliasesRequireACall(t *testing.T) {
+	got := analyzeSource(`
+import _ from 'lodash'
+const util = _
+`)
+	if _, ok := got["lodash"]; !ok {
+		t.Fatalf("import must mark the package imported: %v", got)
+	}
+	if len(got["lodash"]) != 0 {
+		t.Fatalf("aliasing a namespace is not a call: %v", got["lodash"])
+	}
+
+	got = analyzeSource(`
+import _ from 'lodash'
+const util = _
+util.template('x')
+`)
+	if !reflect.DeepEqual(got["lodash"], []string{"template"}) {
+		t.Fatalf("calling through the namespace alias must be evidence: %v", got["lodash"])
+	}
+}
+
 func TestCommentsAndStringsAreNotCode(t *testing.T) {
 	got := analyzeSource(`
 // require('evil-comment')
@@ -142,8 +202,11 @@ export { template } from 'lodash'
 export * from 'lodash-es'
 const m = await import('dynamic-pkg')
 `)
-	if !reflect.DeepEqual(got["lodash"], []string{"template"}) {
-		t.Fatalf("lodash symbols: %v", got["lodash"])
+	if _, ok := got["lodash"]; !ok {
+		t.Fatalf("re-export must mark the package imported: %v", got)
+	}
+	if len(got["lodash"]) != 0 {
+		t.Fatalf("re-export without a call is not symbol evidence: %v", got["lodash"])
 	}
 	if _, ok := got["lodash-es"]; !ok {
 		t.Fatalf("export * must mark the package imported: %v", got)
@@ -153,6 +216,19 @@ const m = await import('dynamic-pkg')
 	}
 	if len(got["dynamic-pkg"]) != 0 {
 		t.Fatalf("dynamic import has no known symbols: %v", got["dynamic-pkg"])
+	}
+}
+
+func TestDynamicImportIsMarkedDynamic(t *testing.T) {
+	usages := analyzeFile(tokenize([]byte(`
+const m = await import('dynamic-pkg')
+`)))
+	usage, ok := usages["dynamic-pkg"]
+	if !ok || !usage.Imported || !usage.Dynamic {
+		t.Fatalf("dynamic import must set Imported and Dynamic: %+v", usage)
+	}
+	if len(usage.Symbols) != 0 {
+		t.Fatalf("dynamic import exposes no statically known symbols: %v", usage.Symbols)
 	}
 }
 

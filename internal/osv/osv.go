@@ -39,6 +39,9 @@ type Vulnerability struct {
 	CVSSVector   string
 	FixedVersion string
 	References   []string
+	// Withdrawn is the timestamp of a withdrawn advisory. Withdrawn entries
+	// are not reported: they no longer describe a vulnerability.
+	Withdrawn string
 }
 
 // Client is an OSV API client.
@@ -100,6 +103,7 @@ type osvVulnerability struct {
 	Aliases          []string        `json:"aliases"`
 	Summary          string          `json:"summary"`
 	Details          string          `json:"details"`
+	Withdrawn        string          `json:"withdrawn"`
 	Severity         []osvSeverity   `json:"severity"`
 	DatabaseSpecific json.RawMessage `json:"database_specific"`
 	Affected         []struct {
@@ -133,6 +137,14 @@ func (c *Client) Query(ctx context.Context, deps []model.Dependency) (map[string
 	out := make(map[string][]Vulnerability, len(deps))
 	var pending []model.Dependency
 	for _, dep := range deps {
+		if !Queryable(dep) {
+			// Local paths, workspace protocols and git references have no
+			// registry version to query. Recording an empty result is honest
+			// only because the caller also records the skipped dependency in
+			// coverage.
+			out[dep.PURL] = nil
+			continue
+		}
 		if c.Cache != nil {
 			if cached, ok := c.Cache.Get(dep.PURL); ok {
 				out[dep.PURL] = cached
@@ -170,7 +182,7 @@ func (c *Client) Query(ctx context.Context, deps []model.Dependency) (map[string
 		ids := idsByPURL[dep.PURL]
 		vulns := make([]Vulnerability, 0, len(ids))
 		for _, id := range ids {
-			if v, ok := details[id]; ok {
+			if v, ok := details[id]; ok && v.Withdrawn == "" {
 				vulns = append(vulns, v)
 			}
 		}
@@ -201,15 +213,20 @@ func (c *Client) queryBatch(ctx context.Context, deps []model.Dependency, idsByP
 	if err := c.postWithRetry(ctx, "/v1/querybatch", payload, &resp); err != nil {
 		return fmt.Errorf("osv querybatch: %w", err)
 	}
+	if len(resp.Results) != len(deps) {
+		return fmt.Errorf("osv querybatch: got %d results for %d queries", len(resp.Results), len(deps))
+	}
 	for i, result := range resp.Results {
-		if i >= len(deps) || len(result.Vulns) == 0 {
-			continue
-		}
 		purl := deps[i].PURL
+		seen := make(map[string]bool, len(result.Vulns))
 		for _, raw := range result.Vulns {
 			if raw.ID == "" {
+				return fmt.Errorf("osv querybatch: empty vulnerability id for %s", deps[i].PURL)
+			}
+			if raw.Withdrawn != "" || seen[raw.ID] {
 				continue
 			}
+			seen[raw.ID] = true
 			idsByPURL[purl] = append(idsByPURL[purl], raw.ID)
 			// Some deployments return full details in the batch response: use
 			// them directly instead of issuing another request.
@@ -241,7 +258,7 @@ func (c *Client) resolveDetails(ctx context.Context, idsByPURL map[string][]stri
 		}
 		if c.Cache != nil {
 			if cached, ok := c.Cache.Get(detailCacheKey + id); ok {
-				if len(cached) == 1 {
+				if len(cached) == 1 && cached[0].ID == id {
 					details[id] = cached[0]
 					continue
 				}
@@ -288,6 +305,9 @@ func (c *Client) fetchDetail(ctx context.Context, id string) (Vulnerability, err
 	url := c.BaseURL + "/v1/vulns/" + id
 	if err := c.getWithRetry(ctx, url, &raw); err != nil {
 		return Vulnerability{}, fmt.Errorf("fetch %s: %w", id, err)
+	}
+	if raw.ID == "" || raw.ID != id {
+		return Vulnerability{}, fmt.Errorf("fetch %s: response id %q does not match the requested advisory", id, raw.ID)
 	}
 	v := normalizeVulnerability(raw)
 	if c.Cache != nil {
@@ -361,10 +381,11 @@ func (c *Client) withRetry(ctx context.Context, build func() (*http.Request, err
 // normalizeVulnerability maps the wire format to the internal model.
 func normalizeVulnerability(raw osvVulnerability) Vulnerability {
 	v := Vulnerability{
-		ID:      raw.ID,
-		Aliases: raw.Aliases,
-		Summary: raw.Summary,
-		Details: raw.Details,
+		ID:        raw.ID,
+		Aliases:   raw.Aliases,
+		Summary:   raw.Summary,
+		Details:   raw.Details,
+		Withdrawn: raw.Withdrawn,
 	}
 	// Prefer a real CVSS v3 vector; the qualitative label is a fallback.
 	for _, sev := range raw.Severity {
@@ -397,6 +418,37 @@ func normalizeVulnerability(raw osvVulnerability) Vulnerability {
 		}
 	}
 	return v
+}
+
+// Queryable reports whether a dependency carries a concrete registry version
+// that OSV can answer for. Local paths, workspace protocols, git references and
+// ranges are not queryable; callers must record them as coverage limitations
+// instead of treating their empty result as "no vulnerabilities".
+func Queryable(dep model.Dependency) bool {
+	v := strings.TrimSpace(dep.Version)
+	if v == "" {
+		return false
+	}
+	lower := strings.ToLower(v)
+	for _, prefix := range []string{
+		"file:", "link:", "workspace:", "portal:", "patch:", "catalog:",
+		"git+", "git:", "github:", "http:", "https:", "npm:",
+	} {
+		if strings.HasPrefix(lower, prefix) {
+			return false
+		}
+	}
+	if strings.ContainsAny(v, " \t<>^~*|=,") {
+		return false
+	}
+	switch dep.Ecosystem {
+	case model.EcosystemGo:
+		// Go module versions are vMAJOR.MINOR.PATCH or pseudo-versions with
+		// the same three numeric components.
+		return len(v) > 1 && v[0] == 'v' && v[1] >= '0' && v[1] <= '9' && strings.Count(v, ".") >= 2
+	default:
+		return v[0] >= '0' && v[0] <= '9'
+	}
 }
 
 func fixedVersion(raw osvVulnerability) string {

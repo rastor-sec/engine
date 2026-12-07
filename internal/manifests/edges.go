@@ -39,18 +39,11 @@ func parsePackageLockEdges(data []byte) ([]model.DependencyEdge, error) {
 
 	if lock.LockfileVersion >= 2 && len(lock.Packages) > 0 {
 		resolve := func(parentKey, childName string) (string, bool) {
-			parentDir := parentKey
-			if idx := strings.LastIndex(parentKey, "/node_modules/"); idx >= 0 {
-				parentDir = parentKey[:idx]
-			} else {
-				parentDir = ""
-			}
-			candidates := []string{}
-			if parentDir != "" {
-				candidates = append(candidates, parentDir+"/node_modules/"+childName)
-			}
-			candidates = append(candidates, "node_modules/"+childName)
-			for _, candidate := range candidates {
+			// Node resolves a child from the parent's own node_modules first,
+			// then walks up through each ancestor node_modules. A top-level
+			// parent still needs the nested candidate before the hoisted one;
+			// otherwise a nested version conflict links to the wrong package.
+			for _, candidate := range npmResolutionCandidates(parentKey, childName) {
 				if meta, ok := lock.Packages[candidate]; ok && meta.Version != "" {
 					return PURL(model.EcosystemNPM, childName, meta.Version), true
 				}
@@ -94,6 +87,31 @@ func parsePackageLockEdges(data []byte) ([]model.DependencyEdge, error) {
 	return edges, nil
 }
 
+// npmResolutionCandidates lists the install paths to probe for a child, from
+// the parent's own node_modules up to the project root.
+func npmResolutionCandidates(parentKey, childName string) []string {
+	var candidates []string
+	dir := parentKey
+	for {
+		if dir == "" {
+			candidates = append(candidates, "node_modules/"+childName)
+			return candidates
+		}
+		candidates = append(candidates, dir+"/node_modules/"+childName)
+		if idx := strings.LastIndex(dir, "/node_modules/"); idx >= 0 {
+			dir = dir[:idx]
+			continue
+		}
+		if strings.HasPrefix(dir, "node_modules/") {
+			dir = ""
+			continue
+		}
+		// A workspace package path such as "packages/app" resolves through
+		// the root node_modules.
+		dir = ""
+	}
+}
+
 // nameFromInstallPath extracts the package name from an install path.
 func nameFromInstallPath(key string) (string, bool) {
 	idx := strings.LastIndex(key, "node_modules/")
@@ -105,103 +123,6 @@ func nameFromInstallPath(key string) (string, bool) {
 		return "", false
 	}
 	return name, true
-}
-
-// parsePNPMLockEdges extracts the graph from a pnpm lockfile.
-//
-// Entries live under "packages:" or "snapshots:" as "/name@version", and each
-// entry may declare a "dependencies:" block listing child name/version pairs.
-func parsePNPMLockEdges(data []byte) ([]model.DependencyEdge, error) {
-	lines := strings.Split(string(data), "\n")
-	inSection, inDeps := false, false
-	parent := ""
-	parentIndent := 0
-	purls := map[string]string{} // "name@version" -> purl
-	var edges []model.DependencyEdge
-
-	for _, raw := range lines {
-		line := strings.TrimRight(raw, " \t")
-		if line == "" {
-			continue
-		}
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		trimmed := strings.TrimSpace(line)
-		if indent == 0 {
-			inSection = trimmed == "packages:" || trimmed == "snapshots:"
-			inDeps, parent = false, ""
-			continue
-		}
-		if !inSection {
-			continue
-		}
-		if !inDeps && strings.HasSuffix(trimmed, ":") && strings.HasPrefix(trimmed, "/") {
-			key := strings.TrimSuffix(trimmed, ":")
-			key = strings.TrimPrefix(key, "/")
-			if idx := strings.Index(key, "("); idx >= 0 {
-				key = key[:idx]
-			}
-			name, version, ok := splitNameVersion(key)
-			if !ok {
-				continue
-			}
-			parent = PURL(model.EcosystemNPM, name, version)
-			parentIndent = indent
-			purls[name+"@"+version] = parent
-			continue
-		}
-		if trimmed == "dependencies:" {
-			inDeps = true
-			continue
-		}
-		if inDeps && indent > parentIndent {
-			child, version, ok := splitKeyValue(trimmed)
-			if !ok || parent == "" {
-				continue
-			}
-			edges = append(edges, model.DependencyEdge{From: parent, To: "pending:" + child + "@" + version})
-		}
-	}
-
-	// Resolve pending child references against the collected package URLs,
-	// stripping virtual-store suffixes such as "(react@18.2.0)".
-	resolved := make([]model.DependencyEdge, 0, len(edges))
-	for _, edge := range edges {
-		if !strings.HasPrefix(edge.To, "pending:") {
-			continue
-		}
-		ref := strings.TrimPrefix(edge.To, "pending:")
-		if idx := strings.Index(ref, "("); idx >= 0 {
-			ref = ref[:idx]
-		}
-		if purl, ok := purls[ref]; ok {
-			resolved = append(resolved, model.DependencyEdge{From: edge.From, To: purl})
-		}
-	}
-	return resolved, nil
-}
-
-// splitNameVersion splits "name@version" (last @ is the separator).
-func splitNameVersion(entry string) (name, version string, ok bool) {
-	at := strings.LastIndex(entry, "@")
-	if at <= 0 || at == len(entry)-1 {
-		return "", "", false
-	}
-	return entry[:at], entry[at+1:], true
-}
-
-// splitKeyValue splits a pnpm "name: version" dependency line.
-func splitKeyValue(line string) (name, version string, ok bool) {
-	parts := strings.SplitN(line, ":", 2)
-	if len(parts) != 2 {
-		return "", "", false
-	}
-	name = strings.Trim(strings.TrimSpace(parts[0]), `"`)
-	version = strings.Trim(strings.TrimSpace(parts[1]), `"`)
-	version = strings.TrimPrefix(version, "/")
-	if name == "" || version == "" {
-		return "", "", false
-	}
-	return name, version, true
 }
 
 // parseYarnLockEdges extracts the graph from a yarn.lock file. Yarn v1 lists

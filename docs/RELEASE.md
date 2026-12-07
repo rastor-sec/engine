@@ -34,6 +34,15 @@ This must exit 0. Optionally validate the release configuration locally:
 make release-check   # requires goreleaser
 ```
 
+Before tagging, verify the integration contract:
+
+- `rastor scan --format json` emits `schema_version` and `engine_version`.
+- The exit-code tests pass (`go test ./cmd/rastor`): 0 success, 1 policy,
+  2 usage, 3 incomplete, 4 runtime.
+- If a JSON field was removed or its meaning changed, `ReportSchemaVersion` was
+  bumped and the changelog says so.
+- The API persists `schema_version` and `engine_version` with each scan.
+
 ## Tag and publish
 
 ```bash
@@ -51,8 +60,8 @@ The `Release` workflow then:
 
 ## Verify the release
 
-- The release page lists six archives plus `checksums.txt`; `LICENSE` and
-  `README.md` are included in each archive.
+- The release page lists six archives plus `checksums.txt`; `LICENSE`,
+  `README.md` and `TRADEMARK.md` are included in each archive.
 - `./rastor version` prints the tagged version.
 - `docker run --rm ghcr.io/rastor-sec/engine:0.9.0 version` prints the same version.
 - The GitHub Action resolves `latest` and runs:
@@ -68,6 +77,6 @@ The `Release` workflow then:
 
 - Move the `CHANGELOG.md` entry from `Unreleased` to the released version.
 - Announce the release with the reachability example (same CVE, different
-  symbol usage: priority 100 vs 66).
+  symbol usage: priority 100 vs 54).
 - Optionally list the action in the GitHub Marketplace; the manifest already
   declares name, description and branding.

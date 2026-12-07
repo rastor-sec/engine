@@ -16,18 +16,21 @@ import (
 
 // ScanSummary is a persisted scan without its artifact payloads.
 type ScanSummary struct {
-	ID            uuid.UUID      `json:"id"`
-	Target        string         `json:"target"`
-	CreatedAt     time.Time      `json:"created_at"`
-	DurationMS    int64          `json:"duration_ms"`
-	Dependencies  int            `json:"dependencies"`
-	Findings      int            `json:"findings"`
-	Reachable     int            `json:"reachable"`
-	Reachability  map[string]int `json:"reachability"`
-	BySeverity    map[string]int `json:"by_severity"`
-	BySource      map[string]int `json:"by_source"`
-	Warnings      []string       `json:"warnings"`
-	EngineVersion string         `json:"engine_version"`
+	ID                 uuid.UUID      `json:"id"`
+	Target             string         `json:"target"`
+	CreatedAt          time.Time      `json:"created_at"`
+	DurationMS         int64          `json:"duration_ms"`
+	Dependencies       int            `json:"dependencies"`
+	Findings           int            `json:"findings"`
+	Reachable          int            `json:"reachable"`
+	Reachability       map[string]int `json:"reachability"`
+	ReachabilityStates map[string]int `json:"reachability_states"`
+	Coverage           model.Coverage `json:"coverage"`
+	BySeverity         map[string]int `json:"by_severity"`
+	BySource           map[string]int `json:"by_source"`
+	Warnings           []string       `json:"warnings"`
+	EngineVersion      string         `json:"engine_version"`
+	SchemaVersion      int            `json:"schema_version"`
 }
 
 // Store persists scans, findings and inventories in PostgreSQL.
@@ -49,6 +52,9 @@ func (s *Store) Exec(ctx context.Context, sql string, args ...any) error {
 // deduplicated per target by fingerprint (first_seen/last_seen are maintained);
 // repeated scans of the same target converge instead of duplicating rows.
 func (s *Store) SaveScan(ctx context.Context, target string, report engine.Report, engineVersion string) (uuid.UUID, error) {
+	if engineVersion == "" {
+		engineVersion = report.EngineVersion
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -59,23 +65,27 @@ func (s *Store) SaveScan(ctx context.Context, target string, report engine.Repor
 	bySeverity, _ := json.Marshal(report.Stats.BySeverity)
 	bySource, _ := json.Marshal(report.Stats.BySource)
 	reachability, _ := json.Marshal(report.Stats.Reachability)
+	reachabilityStates, _ := json.Marshal(report.Stats.ReachabilityStates)
+	coverage, _ := json.Marshal(report.Inventory.Coverage)
 	warnings, _ := json.Marshal(report.Warnings)
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO scans (id, target, started_at, duration_ms, dependencies, findings, reachable,
-		                   reachability, by_severity, by_source, warnings, engine_version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		                   reachability, reachability_states, coverage, by_severity, by_source,
+		                   warnings, engine_version, schema_version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		scanID, target, time.Now().Add(-time.Duration(report.Stats.DurationMS)*time.Millisecond),
 		report.Stats.DurationMS, report.Stats.Dependencies, report.Stats.Findings,
-		report.Stats.Reachable, reachability, bySeverity, bySource, warnings, engineVersion); err != nil {
+		report.Stats.Reachable, reachability, reachabilityStates, coverage,
+		bySeverity, bySource, warnings, engineVersion, report.SchemaVersion); err != nil {
 		return uuid.Nil, fmt.Errorf("insert scan: %w", err)
 	}
 
 	for _, dep := range report.Inventory.Dependencies {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO scan_dependencies (scan_id, ecosystem, name, version, direct, purl)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO scan_dependencies (scan_id, ecosystem, name, version, direct, scope, purl)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (scan_id, purl) DO NOTHING`,
-			scanID, dep.Ecosystem, dep.Name, dep.Version, dep.Direct, dep.PURL); err != nil {
+			scanID, dep.Ecosystem, dep.Name, dep.Version, dep.Direct, dep.Scope, dep.PURL); err != nil {
 			return uuid.Nil, fmt.Errorf("insert dependency: %w", err)
 		}
 	}
@@ -112,6 +122,7 @@ func (s *Store) SaveScan(ctx context.Context, target string, report engine.Repor
 func upsertFinding(ctx context.Context, tx pgx.Tx, target string, f model.Finding) (uuid.UUID, error) {
 	refs, _ := json.Marshal(f.ExternalRefs)
 	evidence, _ := json.Marshal(f.Evidence)
+	payload, _ := json.Marshal(f)
 	var pkg any
 	if f.Package != nil {
 		pkg, _ = json.Marshal(f.Package)
@@ -120,8 +131,9 @@ func upsertFinding(ctx context.Context, tx pgx.Tx, target string, f model.Findin
 	err := tx.QueryRow(ctx, `
 		INSERT INTO findings (id, target, fingerprint, source, type, title, description, severity,
 		                      priority, external_refs, cvss_score, cvss_vector, fix_version,
-		                      reachable, reachability, package, evidence, tool_version, first_seen_at, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), now())
+		                      reachable, reachability, package, evidence, tool_version, payload,
+		                      first_seen_at, last_seen_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now(), now())
 		ON CONFLICT (target, fingerprint) DO UPDATE SET
 			title = EXCLUDED.title,
 			description = EXCLUDED.description,
@@ -136,11 +148,12 @@ func upsertFinding(ctx context.Context, tx pgx.Tx, target string, f model.Findin
 			package = EXCLUDED.package,
 			evidence = EXCLUDED.evidence,
 			tool_version = EXCLUDED.tool_version,
+			payload = EXCLUDED.payload,
 			last_seen_at = now()
 		RETURNING id`,
 		uuid.New(), target, f.Fingerprint, f.Source, f.Type, f.Title, f.Description,
 		f.Severity, f.Priority, refs, f.CVSSScore, f.CVSSVector, f.FixVersion,
-		f.Reachable, string(f.Reachability), pkg, evidence, f.ToolVersion).Scan(&id)
+		f.Reachable, string(f.Reachability), pkg, evidence, f.ToolVersion, payload).Scan(&id)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("upsert finding %q: %w", f.Fingerprint, err)
 	}
@@ -154,7 +167,8 @@ func (s *Store) ListScans(ctx context.Context, target string, limit int) ([]Scan
 	}
 	query := `
 		SELECT id, target, created_at, duration_ms, dependencies, findings, reachable, reachability,
-		       by_severity, by_source, warnings, engine_version
+		       reachability_states, coverage, by_severity, by_source, warnings, engine_version,
+		       schema_version
 		FROM scans`
 	args := []any{}
 	if target != "" {
@@ -174,7 +188,8 @@ func (s *Store) ListScans(ctx context.Context, target string, limit int) ([]Scan
 func (s *Store) GetScan(ctx context.Context, id uuid.UUID) (ScanSummary, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, target, created_at, duration_ms, dependencies, findings, reachable, reachability,
-		       by_severity, by_source, warnings, engine_version
+		       reachability_states, coverage, by_severity, by_source, warnings, engine_version,
+		       schema_version
 		FROM scans WHERE id = $1`, id)
 	if err != nil {
 		return ScanSummary{}, err
@@ -193,7 +208,7 @@ func (s *Store) GetScan(ctx context.Context, id uuid.UUID) (ScanSummary, error) 
 // ScanDependencies returns the inventory captured by a scan.
 func (s *Store) ScanDependencies(ctx context.Context, scanID uuid.UUID) ([]model.Dependency, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT ecosystem, name, version, direct, purl
+		SELECT ecosystem, name, version, direct, scope, purl
 		FROM scan_dependencies WHERE scan_id = $1
 		ORDER BY ecosystem, name`, scanID)
 	if err != nil {
@@ -203,7 +218,7 @@ func (s *Store) ScanDependencies(ctx context.Context, scanID uuid.UUID) ([]model
 	var deps []model.Dependency
 	for rows.Next() {
 		var dep model.Dependency
-		if err := rows.Scan(&dep.Ecosystem, &dep.Name, &dep.Version, &dep.Direct, &dep.PURL); err != nil {
+		if err := rows.Scan(&dep.Ecosystem, &dep.Name, &dep.Version, &dep.Direct, &dep.Scope, &dep.PURL); err != nil {
 			return nil, err
 		}
 		deps = append(deps, dep)
@@ -236,7 +251,7 @@ func (s *Store) ScanFindings(ctx context.Context, scanID uuid.UUID) ([]model.Fin
 	rows, err := s.pool.Query(ctx, `
 		SELECT f.fingerprint, f.source, f.type, f.title, f.description, f.severity, f.priority,
 		       f.external_refs, f.cvss_score, f.cvss_vector, f.fix_version, f.reachable, f.reachability,
-		       f.package, f.evidence, f.tool_version
+		       f.package, f.evidence, f.tool_version, f.payload
 		FROM findings f
 		JOIN scan_findings sf ON sf.finding_id = f.id
 		WHERE sf.scan_id = $1
@@ -256,7 +271,7 @@ func (s *Store) Findings(ctx context.Context, target, severity, source string, l
 	query := `
 		SELECT fingerprint, source, type, title, description, severity, priority,
 		       external_refs, cvss_score, cvss_vector, fix_version, reachable, reachability,
-		       package, evidence, tool_version
+		       package, evidence, tool_version, payload
 		FROM findings WHERE target = $1`
 	args := []any{target}
 	if severity != "" {
@@ -324,14 +339,17 @@ func scanSummaries(rows pgx.Rows) ([]ScanSummary, error) {
 	out := make([]ScanSummary, 0, 16)
 	for rows.Next() {
 		var s ScanSummary
-		var bySeverity, bySource, reachability, warnings []byte
+		var bySeverity, bySource, reachability, reachabilityStates, coverage, warnings []byte
 		if err := rows.Scan(&s.ID, &s.Target, &s.CreatedAt, &s.DurationMS, &s.Dependencies,
-			&s.Findings, &s.Reachable, &reachability, &bySeverity, &bySource, &warnings, &s.EngineVersion); err != nil {
+			&s.Findings, &s.Reachable, &reachability, &reachabilityStates, &coverage,
+			&bySeverity, &bySource, &warnings, &s.EngineVersion, &s.SchemaVersion); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(bySeverity, &s.BySeverity)
 		_ = json.Unmarshal(bySource, &s.BySource)
 		_ = json.Unmarshal(reachability, &s.Reachability)
+		_ = json.Unmarshal(reachabilityStates, &s.ReachabilityStates)
+		_ = json.Unmarshal(coverage, &s.Coverage)
 		_ = json.Unmarshal(warnings, &s.Warnings)
 		out = append(out, s)
 	}
@@ -342,11 +360,11 @@ func scanFindings(rows pgx.Rows) ([]model.Finding, error) {
 	out := make([]model.Finding, 0, 64)
 	for rows.Next() {
 		var f model.Finding
-		var refs, evidence, pkg []byte
+		var refs, evidence, pkg, payload []byte
 		var reach string
 		if err := rows.Scan(&f.Fingerprint, &f.Source, &f.Type, &f.Title, &f.Description,
 			&f.Severity, &f.Priority, &refs, &f.CVSSScore, &f.CVSSVector, &f.FixVersion,
-			&f.Reachable, &reach, &pkg, &evidence, &f.ToolVersion); err != nil {
+			&f.Reachable, &reach, &pkg, &evidence, &f.ToolVersion, &payload); err != nil {
 			return nil, err
 		}
 		f.Reachability = model.ReachabilityEvidence(reach)
@@ -357,6 +375,11 @@ func scanFindings(rows pgx.Rows) ([]model.Finding, error) {
 			if err := json.Unmarshal(pkg, &ref); err == nil {
 				f.Package = &ref
 			}
+		}
+		// Rows written before payloads existed only have the flattened
+		// columns; keep that fallback so old scans remain readable.
+		if len(payload) > 0 && string(payload) != "null" {
+			_ = json.Unmarshal(payload, &f)
 		}
 		out = append(out, f)
 	}

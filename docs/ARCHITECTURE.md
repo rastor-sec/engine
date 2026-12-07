@@ -45,9 +45,11 @@ security engineer would trust.
 | `internal/manifests` | Manifest discovery, parsing and dependency extraction per ecosystem. |
 | `internal/osv` | OSV batch queries, response normalization, severity mapping. |
 | `internal/secrets` | Gitleaks integration, evidence redaction. |
-| `internal/reachability` | Static heuristic: is a vulnerable package imported by the codebase? |
+| `internal/reachability` | Lexical source analysis: which vulnerable packages are imported, and what coverage gaps make a negative conclusion unsafe? |
 | `internal/engine` | Orchestration: stages, parallelism, timeouts, progress events, diffs. |
-| `internal/report` | JSON report and CycloneDX 1.5 writers. |
+| `internal/report` | JSON, SARIF 2.1.0 and CycloneDX 1.5 writers. |
+| `internal/store` | PostgreSQL persistence for scans, findings, inventories and diffs. |
+| `internal/api` | Single-tenant HTTP API and path/rate-limit boundaries. |
 | `cmd/rastor` | CLI entrypoint. |
 
 ## Design decisions
@@ -68,3 +70,11 @@ security engineer would trust.
    secret value never enters the model.
 6. **Severity is computed, not guessed.** CVSS v3.1 vectors are parsed and
    scored locally; the GHSA qualitative label is a fallback only.
+7. **The JSON report is a versioned contract.** `schema_version` changes only
+   for incompatible edits and `engine_version` identifies the producer. The CLI
+   refuses a newer schema when reading baselines, and the store persists both
+   fields so historical scans remain explainable.
+8. **The engine is a single-tenant worker.** Accounts, organizations, queues,
+   sandboxes and billing are control-plane concerns. `rastor serve` is an
+   internal API with one token and no tenant model; hosting it directly for
+   customers is out of scope by design. See [SAAS.md](SAAS.md).

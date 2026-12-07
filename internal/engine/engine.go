@@ -8,6 +8,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -27,8 +28,19 @@ import (
 	"github.com/rastor-sec/engine/internal/vulnsymbols"
 )
 
+// ReportSchemaVersion is the version of the JSON report contract. Bump it when
+// a field is removed or its meaning changes; additive fields do not require a
+// bump because readers ignore unknown members.
+const ReportSchemaVersion = 1
+
 // Report is the complete result of a scan.
 type Report struct {
+	// SchemaVersion identifies the JSON contract consumed by the CLI, the API
+	// and external integrations.
+	SchemaVersion int `json:"schema_version"`
+	// EngineVersion is the version of the engine that produced the report.
+	EngineVersion string `json:"engine_version"`
+
 	Inventory model.Inventory `json:"inventory"`
 	Findings  []model.Finding `json:"findings"`
 	Warnings  []string        `json:"warnings,omitempty"`
@@ -52,6 +64,9 @@ type ScanOptions struct {
 	Path string
 	// Excludes are relative path prefixes skipped during discovery.
 	Excludes []string
+	// EngineVersion is recorded in the report so consumers can correlate a
+	// scan with the binary that produced it. It may be empty for library use.
+	EngineVersion string
 	// OnProgress receives pipeline events; it may be nil.
 	OnProgress func(ProgressEvent)
 }
@@ -68,6 +83,9 @@ type Stats struct {
 	// Reachability counts findings by evidence level (symbol, module, import,
 	// not_used, not_imported, unknown).
 	Reachability map[string]int `json:"reachability"`
+	// ReachabilityStates counts findings by conclusion (confirmed, probable,
+	// not_reachable, unknown).
+	ReachabilityStates map[string]int `json:"reachability_states"`
 	// KEVFindings counts findings listed in the CISA KEV catalog.
 	KEVFindings int `json:"kev_findings"`
 	// EPSSHigh counts findings with an EPSS score of at least 0.5.
@@ -96,9 +114,15 @@ type Engine struct {
 }
 
 // New creates an engine with the given configuration. The OSV client uses a
-// file cache under the configured work directory.
+// file cache under OSV_CACHE_DIR or, when unset, under the configured work
+// directory. OSV responses are public data, so the cache may be shared between
+// workers; the rest of the work directory is per-scan state.
 func New(cfg config.Config) *Engine {
-	return NewWithCache(cfg, osv.NewFileCache(cfg.WorkDir+"/osv-cache", cfg.OSVCacheTTL))
+	cacheDir := cfg.OSVCacheDir
+	if cacheDir == "" {
+		cacheDir = filepath.Join(cfg.WorkDir, "osv-cache")
+	}
+	return NewWithCache(cfg, osv.NewFileCache(cacheDir, cfg.OSVCacheTTL))
 }
 
 // NewWithCache creates an engine with an explicit OSV cache. Passing a nil
@@ -113,10 +137,10 @@ func NewWithCache(cfg config.Config, cache osv.Cache) *Engine {
 		js:      jssymbols.New(cfg.MaxSourceFiles, cfg.MaxFileBytes),
 	}
 	// Scanned sources may be read-only: reports go to the engine work dir.
-	engine.secrets.WorkDir = cfg.WorkDir + "/gitleaks"
+	engine.secrets.WorkDir = filepath.Join(cfg.WorkDir, "gitleaks")
 	if cfg.ThreatIntelEnabled {
 		engine.threat = threatintel.New(cfg.EPSSAPIBaseURL, cfg.KEVFeedURL,
-			cfg.WorkDir+"/threatintel", cfg.ThreatIntelTTL)
+			filepath.Join(cfg.WorkDir, "threatintel"), cfg.ThreatIntelTTL)
 	}
 	return engine
 }
@@ -152,18 +176,19 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	progress("inventory", fmt.Sprintf("%d dependencies in %d manifests", len(inventory.Dependencies), len(inventory.Manifests)))
 
 	var (
-		wg           sync.WaitGroup
-		vulns        map[string][]osv.Vulnerability
-		secretSet    []model.Finding
-		reachable    map[string]*bool
-		symbolHits   []govulncheck.Finding
-		jsUsages     map[string]*jssymbols.Usage
-		osvErr       error
-		secretsErr   error
-		reachableErr error
-		symbolErr    error
-		jsErr        error
-		mu           sync.Mutex
+		wg            sync.WaitGroup
+		vulns         map[string][]osv.Vulnerability
+		secretSet     []model.Finding
+		reachable     map[string]*bool
+		reachCoverage reachability.Coverage
+		symbolHits    []govulncheck.Finding
+		jsUsages      map[string]*jssymbols.Usage
+		osvErr        error
+		secretsErr    error
+		reachableErr  error
+		symbolErr     error
+		jsErr         error
+		mu            sync.Mutex
 	)
 	progress("sca", "querying OSV")
 	wg.Add(1)
@@ -193,9 +218,9 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		r, err := e.reach.Analyze(opts.Path, inventory.Dependencies, opts.Excludes)
+		r, coverage, err := e.reach.AnalyzeWithCoverage(opts.Path, inventory.Dependencies, opts.Excludes)
 		mu.Lock()
-		reachable, reachableErr = r, err
+		reachable, reachCoverage, reachableErr = r, coverage, err
 		mu.Unlock()
 	}()
 
@@ -242,11 +267,39 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		return Report{}, fmt.Errorf("reachability: %w", reachableErr)
 	}
 
+	// Merge source coverage into the inventory so the report says exactly how
+	// much code was inspected and why a negative reachability conclusion may be
+	// unavailable.
+	inventory.Coverage.SourceFilesInspected = reachCoverage.FilesInspected
+	inventory.Coverage.SourceFilesSkipped = reachCoverage.FilesSkipped
+	inventory.Coverage.SourceFilesByLanguage = reachCoverage.ByLanguage
+	for _, reason := range reachCoverage.Reasons {
+		inventory.Coverage.AddReachabilityReason(reason)
+	}
+	if reachCoverage.LimitReached {
+		inventory.Coverage.AddLimit("source files")
+	}
+	unqueryable := 0
+	for _, dep := range inventory.Dependencies {
+		if !osv.Queryable(dep) {
+			unqueryable++
+		}
+	}
+	if unqueryable > 0 {
+		inventory.Coverage.AddReason(fmt.Sprintf("%d dependencies have non-registry versions and were not queried", unqueryable))
+	}
+	inventory.Coverage.Finalize()
+	reachabilityComplete := inventory.Coverage.ReachabilityComplete
+	if !inventory.Coverage.InventoryComplete {
+		warnings = append(warnings, fmt.Sprintf(
+			"inventory incomplete: %d of %d manifests parsed (%d failed, %d skipped); findings may be missing",
+			inventory.Coverage.ManifestsParsed, inventory.Coverage.ManifestsDiscovered,
+			inventory.Coverage.ManifestsFailed, inventory.Coverage.ManifestsSkipped))
+	}
+
 	var findings []model.Finding
-	directByPURL := make(map[string]bool, len(inventory.Dependencies))
 	byKey := make(map[string]int, len(inventory.Dependencies))
 	for _, dep := range inventory.Dependencies {
-		directByPURL[dep.PURL] = dep.Direct
 		for _, v := range vulns[dep.PURL] {
 			f := buildFinding(dep, v)
 			key := dedupeKey(f)
@@ -273,9 +326,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		if *r {
 			level = model.ReachabilityImport
 		}
-		findings[i].Reachability = level
-		findings[i].Reachable = r
-		findings[i].Priority = priority(findings[i].Severity, directByPURL[findings[i].Package.PURL], level)
+		setReachability(&findings[i], level, "", "", reachabilityComplete)
 	}
 
 	// Symbol-level reachability (best-effort): govulncheck proves that the
@@ -284,7 +335,7 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 		if symbolErr != nil {
 			warnings = append(warnings, fmt.Sprintf("govulncheck unavailable: %v", symbolErr))
 		} else {
-			matched := applySymbolReachability(findings, symbolHits, directByPURL)
+			matched := applySymbolReachability(findings, symbolHits)
 			var added int
 			findings, added = addUnmatchedGovulncheck(findings, symbolHits)
 			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed, %d findings added", len(symbolHits), matched, added))
@@ -292,13 +343,13 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	}
 
 	// JS/TS usage evidence: record which symbols of each npm package are used.
-	symbolFindings := 0
+	jsRefined := 0
 	if e.cfg.JSSymbolsEnabled {
 		if jsErr != nil {
 			warnings = append(warnings, fmt.Sprintf("JS/TS symbol analysis unavailable: %v", jsErr))
 		} else {
-			symbolFindings = applyJSSymbols(findings, jsUsages, directByPURL)
-			progress("jssymbols", fmt.Sprintf("%d packages imported, %d findings refined", len(jsUsages), symbolFindings))
+			jsRefined = applyJSSymbols(findings, jsUsages, reachabilityComplete)
+			progress("jssymbols", fmt.Sprintf("%d packages imported, %d findings refined", len(jsUsages), jsRefined))
 		}
 	}
 
@@ -306,11 +357,19 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	if e.threat != nil {
 		progress("threatintel", "enriching with EPSS/KEV")
 		warnings = append(warnings, e.threat.Enrich(ctx, findings)...)
+		// Recompute every SCA score so KEV and EPSS appear as explainable
+		// factors instead of an opaque in-place adjustment.
+		for i := range findings {
+			if findings[i].Source == model.SourceSCA {
+				applyPriority(&findings[i])
+			}
+		}
 	}
 
 	kevCount, epssHigh, symbolFindings := 0, 0, 0
 	reachableCount = 0
 	reachability := countReachability(findings)
+	reachabilityStates := countReachabilityStates(findings)
 	for i := range findings {
 		if isReachable(findings[i]) {
 			reachableCount++
@@ -338,23 +397,26 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 
 	curatedAdvisories, curatedPackages, _ := vulnsymbols.Coverage()
 	return Report{
-		Inventory: inventory,
-		Findings:  findings,
-		Warnings:  warnings,
+		SchemaVersion: ReportSchemaVersion,
+		EngineVersion: opts.EngineVersion,
+		Inventory:     inventory,
+		Findings:      findings,
+		Warnings:      warnings,
 		Stats: Stats{
-			Dependencies:      len(inventory.Dependencies),
-			Findings:          len(findings),
-			BySeverity:        countSeverity(findings),
-			BySource:          countSource(findings),
-			Reachable:         reachableCount,
-			Reachability:      reachability,
-			KEVFindings:       kevCount,
-			EPSSHigh:          epssHigh,
-			SymbolFindings:    symbolFindings,
-			CuratedAdvisories: curatedAdvisories,
-			CuratedPackages:   curatedPackages,
-			DurationMS:        time.Since(start).Milliseconds(),
-			OSVQueries:        len(inventory.Dependencies),
+			Dependencies:       len(inventory.Dependencies),
+			Findings:           len(findings),
+			BySeverity:         countSeverity(findings),
+			BySource:           countSource(findings),
+			Reachable:          reachableCount,
+			Reachability:       reachability,
+			ReachabilityStates: reachabilityStates,
+			KEVFindings:        kevCount,
+			EPSSHigh:           epssHigh,
+			SymbolFindings:     symbolFindings,
+			CuratedAdvisories:  curatedAdvisories,
+			CuratedPackages:    curatedPackages,
+			DurationMS:         time.Since(start).Milliseconds(),
+			OSVQueries:         len(inventory.Dependencies),
 		},
 	}, nil
 }
@@ -412,6 +474,9 @@ func mergeFindings(existing, duplicate model.Finding) model.Finding {
 			existing.Evidence[key] = value
 		}
 	}
+	// The merged severity, fix and references changed the inputs of the
+	// score; keep the explanation in sync even when threat intel is disabled.
+	applyPriority(&existing)
 	return existing
 }
 
@@ -426,20 +491,22 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 	if v.FixedVersion != "" {
 		evidence["fixed_version"] = v.FixedVersion
 	}
-	return model.Finding{
-		Fingerprint:  model.Fingerprint("sca", dep.PURL, v.ID),
-		Source:       model.SourceSCA,
-		Type:         model.TypeVulnerableDependency,
-		Title:        fmt.Sprintf("%s in %s %s", v.ID, dep.Name, dep.Version),
-		Description:  truncate(firstNonEmpty(v.Summary, v.Details), 600),
-		Severity:     v.Severity,
-		Priority:     priority(v.Severity, dep.Direct, model.ReachabilityUnknown),
-		Reachability: model.ReachabilityUnknown,
-		ExternalRefs: externalRefs(v),
-		CVSSScore:    v.CVSSScore,
-		CVSSVector:   v.CVSSVector,
-		FixVersion:   v.FixedVersion,
-		ToolVersion:  "osv",
+	f := model.Finding{
+		Fingerprint:       model.Fingerprint("sca", dep.PURL, v.ID),
+		Source:            model.SourceSCA,
+		Type:              model.TypeVulnerableDependency,
+		Title:             fmt.Sprintf("%s in %s %s", v.ID, dep.Name, dep.Version),
+		Description:       truncate(firstNonEmpty(v.Summary, v.Details), 600),
+		Severity:          v.Severity,
+		Reachability:      model.ReachabilityUnknown,
+		ReachabilityState: model.ReachabilityUnknownState,
+		ExternalRefs:      externalRefs(v),
+		CVSSScore:         v.CVSSScore,
+		CVSSVector:        v.CVSSVector,
+		FixVersion:        v.FixedVersion,
+		ToolVersion:       "osv",
+		Direct:            dep.Direct,
+		DependencyScope:   dep.Scope,
 		Package: &model.PackageRef{
 			Ecosystem: dep.Ecosystem,
 			Name:      dep.Name,
@@ -448,40 +515,8 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 		},
 		Evidence: evidence,
 	}
-}
-
-// priority scores findings 0-100. Reachability evidence refines the base
-// heuristic: symbol-level evidence escalates, module-level evidence escalates
-// less, import-level evidence only slightly, and negative evidence is
-// down-weighted.
-func priority(sev model.Severity, direct bool, reach model.ReachabilityEvidence) int {
-	base := map[model.Severity]int{
-		model.SeverityCritical: 100,
-		model.SeverityHigh:     80,
-		model.SeverityMedium:   55,
-		model.SeverityLow:      30,
-		model.SeverityInfo:     10,
-	}[sev]
-	if direct {
-		base = base * 110 / 100
-	}
-	switch reach {
-	case model.ReachabilitySymbol:
-		base = base * 115 / 100
-	case model.ReachabilityModule:
-		base = base * 110 / 100
-	case model.ReachabilityImport:
-		base = base * 105 / 100
-	case model.ReachabilityNotUsed, model.ReachabilityNotImported:
-		base = base * 75 / 100
-	}
-	if base > 100 {
-		base = 100
-	}
-	if base < 1 {
-		base = 1
-	}
-	return base
+	applyPriority(&f)
+	return f
 }
 
 // externalRefs returns the vulnerability ID followed by its aliases, with the
@@ -560,6 +595,35 @@ func countReachability(findings []model.Finding) map[string]int {
 			}
 		}
 		counts[string(level)]++
+	}
+	return counts
+}
+
+// countReachabilityStates counts findings by the human-facing conclusion,
+// deriving it from the evidence for findings that predate the field.
+func countReachabilityStates(findings []model.Finding) map[string]int {
+	counts := make(map[string]int, 4)
+	for _, f := range findings {
+		if f.Package == nil {
+			continue
+		}
+		state := f.ReachabilityState
+		if state == "" {
+			level := f.Reachability
+			if level == "" {
+				// Legacy reports only carry the boolean.
+				switch {
+				case f.Reachable == nil:
+					level = model.ReachabilityUnknown
+				case *f.Reachable:
+					level = model.ReachabilityImport
+				default:
+					level = model.ReachabilityNotImported
+				}
+			}
+			state, _ = defaultConclusion(level, false)
+		}
+		counts[string(state)]++
 	}
 	return counts
 }
