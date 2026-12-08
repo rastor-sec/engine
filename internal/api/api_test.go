@@ -226,11 +226,19 @@ func TestAPIEndToEnd(t *testing.T) {
 	if created.ScanID == "" || created.Stats.Findings != 1 {
 		t.Fatalf("created: %s", data)
 	}
-	if created.SchemaVersion != engine.ReportSchemaVersion || created.EngineVersion != "test" || !created.Complete {
+	if created.SchemaVersion != engine.ReportSchemaVersion || created.EngineVersion != "test" {
 		t.Fatalf("scan response must carry the report contract: %s", data)
+	}
+	if created.Complete != created.Coverage.Complete {
+		t.Fatalf("complete must mirror coverage.complete: %s", data)
 	}
 	if !created.Coverage.InventoryComplete || created.Coverage.ManifestsParsed != 2 {
 		t.Fatalf("scan response must explain coverage: %s", data)
+	}
+	// The fixture has no JS/TS sources, so reachability is incomplete and the
+	// scan must not be presented as a complete result.
+	if created.Coverage.ReachabilityComplete || created.Complete {
+		t.Fatalf("analysis-incomplete scan must not be reported as complete: %s", data)
 	}
 
 	// List and fetch the scan.
