@@ -144,6 +144,15 @@ func TestActionManifest(t *testing.T) {
 	if len(action.Runs.Steps) < 3 {
 		t.Fatalf("composite action needs install, scan and upload steps: %d", len(action.Runs.Steps))
 	}
+	install := action.Runs.Steps[0]
+	installRun, _ := install["run"].(string)
+	if !strings.Contains(installRun, "Authorization: Bearer") {
+		t.Error("the install step must authenticate the latest-release lookup")
+	}
+	installEnv, _ := install["env"].(map[string]any)
+	if installEnv["GH_TOKEN"] == nil {
+		t.Error("the install step must pass GH_TOKEN to avoid GitHub API rate limits")
+	}
 	for _, input := range []string{"path", "policy", "baseline", "sarif-file", "upload-sarif"} {
 		if _, ok := action.Inputs[input]; !ok {
 			t.Errorf("action is missing the %q input", input)
