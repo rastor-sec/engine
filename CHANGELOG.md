@@ -6,6 +6,16 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-08
+
+### Fixed
+
+- The GitHub composite Action authenticates the `latest` release lookup with
+  `github.token`, so runners no longer fail with HTTP 403 when the
+  unauthenticated GitHub API rate limit is reached.
+- The composite Action uses the Node 24 `setup-go` action, removing the
+  Node.js 20 deprecation warning.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added
@@ -293,6 +303,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.10.1]: https://github.com/rastor-sec/engine/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rastor-sec/engine/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rastor-sec/engine/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rastor-sec/engine/releases/tag/v0.8.0
