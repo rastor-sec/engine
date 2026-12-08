@@ -39,7 +39,7 @@ var version = "dev"
 // reports use the same format as release ldflags.
 func buildVersion() string {
 	if version != "" && version != "dev" {
-		return version
+		return strings.TrimPrefix(version, "v")
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if v := info.Main.Version; v != "" && v != "(devel)" {

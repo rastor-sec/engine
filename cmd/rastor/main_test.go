@@ -154,12 +154,17 @@ func TestExitCodeContract(t *testing.T) {
 	}
 }
 
-func TestBuildVersionPrefersInjectedVersion(t *testing.T) {
+func TestBuildVersionNormalizesInjectedVersion(t *testing.T) {
 	previous := version
 	t.Cleanup(func() { version = previous })
-	version = "1.2.3"
-	if got := buildVersion(); got != "1.2.3" {
-		t.Fatalf("buildVersion() = %q, want the injected version", got)
+	for _, tc := range []struct{ injected, want string }{
+		{"1.2.3", "1.2.3"},
+		{"v1.2.3", "1.2.3"},
+	} {
+		version = tc.injected
+		if got := buildVersion(); got != tc.want {
+			t.Fatalf("buildVersion() with %q = %q, want %q", tc.injected, got, tc.want)
+		}
 	}
 }
 
