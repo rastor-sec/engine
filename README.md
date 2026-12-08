@@ -53,7 +53,7 @@ docker run --rm -v "$PWD:/src" ghcr.io/rastor-sec/engine:latest scan --path /src
 
 ```yaml
 # GitHub Action
-- uses: rastor-sec/engine@v0.9.0
+- uses: rastor-sec/engine@v0.10.0
   with:
     policy: .rastor.yml
     upload-sarif: 'true'
@@ -115,7 +115,7 @@ Every native `--format json` report starts with `schema_version` and
 ```json
 {
   "schema_version": 1,
-  "engine_version": "0.9.0",
+  "engine_version": "0.10.0",
   "inventory": { "coverage": { "complete": true, "inventory_complete": true } },
   "findings": []
 }
@@ -181,7 +181,7 @@ demonstrated.
 
 ## Status
 
-Current release: **v0.9.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
+Current release: **v0.10.0** (see [CHANGELOG.md](CHANGELOG.md)). Development is
 organized in stages; each stage is a self-contained, tested increment. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current status and
 [docs/RELEASE.md](docs/RELEASE.md) for the release process.

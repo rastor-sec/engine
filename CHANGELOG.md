@@ -6,6 +6,8 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
 ### Added
 
 - Report contract: every native JSON report starts with `schema_version` and
@@ -68,6 +70,8 @@ semantic versioning.
   reason instead of only setting `inventory_complete: false`.
 - The OSV file cache writes through a temporary file and rename, so concurrent
   workers cannot observe partial JSON in a shared cache.
+- `engine_version` is identical in the release archives and the Docker image;
+  a leading `v` from the release tag is stripped.
 
 ## [0.9.0] - 2026-12-03
 
@@ -289,6 +293,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.10.0]: https://github.com/rastor-sec/engine/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rastor-sec/engine/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rastor-sec/engine/releases/tag/v0.8.0
 [0.7.0]: https://github.com/rastor-sec/engine/releases/tag/v0.7.0

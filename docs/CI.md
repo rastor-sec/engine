@@ -17,9 +17,9 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: rastor-sec/engine@v0.9.0
+      - uses: rastor-sec/engine@v0.10.0
         with:
           path: .
           policy: .rastor.yml
@@ -65,7 +65,7 @@ pull request:
 - uses: actions/download-artifact@v4
   with:
     name: appsec-baseline
-- uses: rastor-sec/engine@v0.9.0
+- uses: rastor-sec/engine@v0.10.0
   with:
     path: .
     policy: .rastor.yml
@@ -108,7 +108,7 @@ Every report produced with `--format json` starts with two version fields:
 ```json
 {
   "schema_version": 1,
-  "engine_version": "0.9.0",
+  "engine_version": "0.10.0",
   "inventory": { "coverage": { "complete": true, "inventory_complete": true } },
   "findings": []
 }
