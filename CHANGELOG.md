@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
-## [Unreleased]
+## [0.10.2] - 2026-12-09
 
 ### Fixed
 
@@ -324,6 +324,7 @@ reachability, exploit intelligence and CI policy gates.
 - CI enforces formatting, vet, the race detector, a 75% coverage gate and a
   Docker smoke test.
 
+[0.10.2]: https://github.com/rastor-sec/engine/releases/tag/v0.10.2
 [0.10.1]: https://github.com/rastor-sec/engine/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rastor-sec/engine/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rastor-sec/engine/releases/tag/v0.9.0
