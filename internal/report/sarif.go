@@ -111,12 +111,13 @@ func ruleID(f model.Finding) string {
 	return f.Fingerprint
 }
 
-// sarifLevel maps the severity scale to SARIF levels.
+// sarifLevel maps the severity scale to SARIF levels. Unknown severity maps to
+// warning, not note: the risk is unproven, not absent.
 func sarifLevel(sev model.Severity) string {
 	switch sev {
 	case model.SeverityCritical, model.SeverityHigh:
 		return "error"
-	case model.SeverityMedium:
+	case model.SeverityMedium, model.SeverityUnknown:
 		return "warning"
 	default:
 		return "note"

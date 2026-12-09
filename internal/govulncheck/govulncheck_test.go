@@ -122,6 +122,49 @@ func TestParseExtractsFindings(t *testing.T) {
 	}
 }
 
+func TestParseMergesTracesForSameAdvisory(t *testing.T) {
+	// govulncheck emits one finding object per trace; a module-level hit and a
+	// symbol trace for the same advisory must collapse into one finding that
+	// keeps the strongest evidence.
+	const stream = `{
+  "osv": {"id": "GO-2026-0009", "summary": "Crash in example/mod"}
+}
+{
+  "finding": {
+    "osv": "GO-2026-0009",
+    "fixed_version": "v1.2.4",
+    "trace": [{"module": "example.com/mod", "version": "v1.2.3"}]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-0009",
+    "fixed_version": "v1.2.4",
+    "trace": [
+      {"module": "example.com/mod", "package": "example.com/mod/pkg", "function": "pkg.Boom"},
+      {"module": "example.com/app", "package": "example.com/app", "function": "main"}
+    ]
+  }
+}
+`
+	findings, err := Parse([]byte(stream))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("expected one merged finding, got %d: %+v", len(findings), findings)
+	}
+	if findings[0].Function != "pkg.Boom" {
+		t.Fatalf("symbol trace must win over module-level hit: %+v", findings[0])
+	}
+	if findings[0].Version != "v1.2.3" {
+		t.Fatalf("merged finding must keep the module version: %+v", findings[0])
+	}
+	if len(findings[0].CallPath) != 2 || findings[0].CallPath[0] != "main" {
+		t.Fatalf("call path: %+v", findings[0].CallPath)
+	}
+}
+
 func TestParseEmptyStream(t *testing.T) {
 	findings, err := Parse(nil)
 	if err != nil {

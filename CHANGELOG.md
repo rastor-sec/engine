@@ -6,6 +6,27 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `fix_version` now selects the `fixed` event that belongs to the installed
+  release line instead of the first one in the advisory. Advisories that cover
+  several major versions (for example `immutable` 4.x and 5.x) previously
+  suggested a downgrade (`5.1.4` → `4.3.8`); they now suggest the correct
+  upgrade (`5.1.4` → `5.1.5`). The OSV cache schema was bumped to invalidate
+  entries that predate the affected ranges.
+- `govulncheck` discovers every `go.mod` below the scan root and analyzes each
+  module separately. In monorepos (`backend/go.mod`, `services/api/go.mod`)
+  `v0.10.1` silently skipped symbol analysis while still reporting complete
+  reachability. A module that fails to analyze now adds a warning and a
+  reachability coverage reason.
+- govulncheck findings are merged per advisory and module, so a module-level
+  hit no longer hides a later symbol trace for the same vulnerability. Findings
+  added from govulncheck now carry the module version (`stdlib v1.27.0`) and the
+  correct PURL.
+- Advisories without CVSS are reported with severity `unknown` instead of an
+  empty value, and SARIF maps `unknown` to `warning` so consumers do not hide
+  it as a note.
+
 ## [0.10.1] - 2026-12-08
 
 ### Fixed

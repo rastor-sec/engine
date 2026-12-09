@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/rastor-sec/engine/internal/govulncheck"
@@ -79,14 +80,14 @@ func TestAddUnmatchedGovulncheckStdlib(t *testing.T) {
 		// Matches the existing finding by alias: must not be duplicated.
 		{OSVID: "GO-2026-0001", Aliases: []string{"CVE-2026-11111"}, Module: "github.com/go-chi/chi/v5", Function: "middleware.Foo", CallPath: []string{"main", "middleware.Foo"}},
 		// Stdlib finding with no matching SCA record: must become a finding.
-		{OSVID: "GO-2026-0003", Aliases: []string{"CVE-2026-22222"}, Summary: "Improper input validation in archive/zip", Module: "stdlib", Function: "OpenReader", CallPath: []string{"main", "OpenReader"}},
+		{OSVID: "GO-2026-0003", Aliases: []string{"CVE-2026-22222"}, Summary: "Improper input validation in archive/zip", Module: "stdlib", Version: "v1.27.0", Function: "OpenReader", CallPath: []string{"main", "OpenReader"}},
 	}
 	out, added := addUnmatchedGovulncheck(findings, hits)
 	if added != 1 || len(out) != 2 {
 		t.Fatalf("added=%d out=%d", added, len(out))
 	}
 	addedFinding := out[1]
-	if addedFinding.Package == nil || addedFinding.Package.Name != "stdlib" || addedFinding.Package.PURL != "pkg:golang/stdlib" {
+	if addedFinding.Package == nil || addedFinding.Package.Name != "stdlib" || addedFinding.Package.Version != "v1.27.0" || addedFinding.Package.PURL != "pkg:golang/stdlib@v1.27.0" {
 		t.Fatalf("package: %+v", addedFinding.Package)
 	}
 	if addedFinding.Reachability != model.ReachabilitySymbol || addedFinding.Reachable == nil || !*addedFinding.Reachable {
@@ -95,8 +96,8 @@ func TestAddUnmatchedGovulncheckStdlib(t *testing.T) {
 	if addedFinding.Evidence["symbol"] != "OpenReader" || addedFinding.Evidence["call_path"] != "main -> OpenReader" {
 		t.Fatalf("evidence: %+v", addedFinding.Evidence)
 	}
-	if addedFinding.Severity != "" {
-		t.Fatalf("missing CVSS must not invent a severity: %q", addedFinding.Severity)
+	if addedFinding.Severity != model.SeverityUnknown {
+		t.Fatalf("missing CVSS must be labelled unknown, got %q", addedFinding.Severity)
 	}
 }
 
@@ -129,6 +130,32 @@ func TestGoModulePresentAcceptsWorkspace(t *testing.T) {
 	}
 	if !goModulePresent(root) {
 		t.Fatal("go.work must enable govulncheck")
+	}
+}
+
+func TestGoModuleDirsFindsNestedModules(t *testing.T) {
+	root := t.TempDir()
+	manifests := []string{
+		"backend/go.mod",
+		"backend/go.sum",
+		"services/api/go.mod",
+		"README.md",
+	}
+	got := goModuleDirs(root, manifests)
+	want := []string{
+		filepath.Join(root, "backend"),
+		filepath.Join(root, "services", "api"),
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("module dirs: got %v, want %v", got, want)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "go.work"), []byte("go 1.27\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = goModuleDirs(root, manifests)
+	if !slices.Equal(got, []string{root}) {
+		t.Fatalf("go.work must be the single entry point, got %v", got)
 	}
 }
 

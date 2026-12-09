@@ -39,9 +39,36 @@ type Vulnerability struct {
 	CVSSVector   string
 	FixedVersion string
 	References   []string
+	// Affected keeps the per-package affected ranges so callers can pick the
+	// fix that belongs to the installed release line. FixedVersion alone is
+	// ambiguous when an advisory covers several major versions (for example
+	// immutable 4.x and 5.x): the first "fixed" event is not necessarily a
+	// valid upgrade for the version in use.
+	Affected []Affected
 	// Withdrawn is the timestamp of a withdrawn advisory. Withdrawn entries
 	// are not reported: they no longer describe a vulnerability.
 	Withdrawn string
+}
+
+// Affected describes the package and ranges an advisory applies to.
+type Affected struct {
+	Package  AffectedPackage
+	Ranges   []AffectedRange
+	Versions []string
+}
+
+// AffectedPackage identifies the package an affected entry belongs to.
+type AffectedPackage struct {
+	Ecosystem string
+	Name      string
+	PURL      string
+}
+
+// AffectedRange is one introduced/fixed interval of an advisory.
+type AffectedRange struct {
+	Type       string
+	Introduced string
+	Fixed      string
 }
 
 // Client is an OSV API client.
@@ -107,12 +134,19 @@ type osvVulnerability struct {
 	Severity         []osvSeverity   `json:"severity"`
 	DatabaseSpecific json.RawMessage `json:"database_specific"`
 	Affected         []struct {
+		Package struct {
+			Ecosystem string `json:"ecosystem"`
+			Name      string `json:"name"`
+			PURL      string `json:"purl"`
+		} `json:"package"`
 		Ranges []struct {
+			Type   string `json:"type"`
 			Events []struct {
 				Introduced string `json:"introduced"`
 				Fixed      string `json:"fixed"`
 			} `json:"events"`
 		} `json:"ranges"`
+		Versions []string `json:"versions"`
 	} `json:"affected"`
 	References []osvReference `json:"references"`
 }
@@ -412,6 +446,7 @@ func normalizeVulnerability(raw osvVulnerability) Vulnerability {
 		v.Severity = model.SeverityInfo
 	}
 	v.FixedVersion = fixedVersion(raw)
+	v.Affected = normalizeAffected(raw)
 	for _, ref := range raw.References {
 		if ref.URL != "" && len(v.References) < 5 {
 			v.References = append(v.References, ref.URL)

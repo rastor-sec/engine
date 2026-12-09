@@ -11,6 +11,10 @@ const (
 	SeverityMedium   Severity = "medium"
 	SeverityLow      Severity = "low"
 	SeverityInfo     Severity = "info"
+	// SeverityUnknown marks advisories that carry no severity data at all.
+	// It is not "info": the risk is unknown, so the finding must stay visible
+	// without pretending it is harmless.
+	SeverityUnknown Severity = "unknown"
 )
 
 var severityRank = map[Severity]int{
@@ -19,6 +23,7 @@ var severityRank = map[Severity]int{
 	SeverityMedium:   3,
 	SeverityLow:      2,
 	SeverityInfo:     1,
+	SeverityUnknown:  1,
 }
 
 // Valid reports whether the severity is a known level.
@@ -47,6 +52,8 @@ func ParseSeverity(s string) (Severity, error) {
 		return SeverityLow, nil
 	case "INFO", "NONE":
 		return SeverityInfo, nil
+	case "UNKNOWN":
+		return SeverityUnknown, nil
 	}
 	return "", fmt.Errorf("unknown severity %q", s)
 }

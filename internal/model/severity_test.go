@@ -16,6 +16,7 @@ func TestParseSeverity(t *testing.T) {
 		{"LOW", SeverityLow, true},
 		{"info", SeverityInfo, true},
 		{"NONE", SeverityInfo, true},
+		{"unknown", SeverityUnknown, true},
 		{"bogus", "", false},
 	}
 	for _, c := range cases {

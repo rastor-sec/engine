@@ -39,6 +39,17 @@ func TestSARIFStructure(t *testing.T) {
 			ExternalRefs: []string{"generic-api-key"},
 			Evidence:     map[string]any{"file": "creds.env", "line": 3},
 		},
+		{
+			Fingerprint: "ghi789",
+			Source:      model.SourceSCA,
+			Type:        model.TypeVulnerableDependency,
+			Title:       "GO-2026-0001 in the Go standard library",
+			Severity:    model.SeverityUnknown,
+			Package: &model.PackageRef{
+				Ecosystem: model.EcosystemGo, Name: "stdlib",
+				PURL: "pkg:golang/stdlib@v1.27.0",
+			},
+		},
 	}
 	raw, err := SARIF(findings, "test")
 	if err != nil {
@@ -82,7 +93,7 @@ func TestSARIFStructure(t *testing.T) {
 		t.Fatalf("driver: %+v", doc.Runs[0].Tool.Driver)
 	}
 	results := doc.Runs[0].Results
-	if len(results) != 2 {
+	if len(results) != 3 {
 		t.Fatalf("results: %d", len(results))
 	}
 	sca := results[0]
@@ -108,5 +119,11 @@ func TestSARIFStructure(t *testing.T) {
 	}
 	if secret.Locations[0].PhysicalLocation.Region == nil || secret.Locations[0].PhysicalLocation.Region.StartLine != 3 {
 		t.Errorf("secret region: %+v", secret.Locations)
+	}
+
+	// Unknown severity must stay visible: SARIF consumers hide "note" by
+	// default, and an advisory without CVSS is not proven harmless.
+	if unknown := results[2]; unknown.Level != "warning" || unknown.Properties["severity"] != "unknown" {
+		t.Errorf("unknown severity: %+v", unknown)
 	}
 }

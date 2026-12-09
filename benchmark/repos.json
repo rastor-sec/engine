@@ -1,0 +1,18 @@
+[
+  {
+    "name": "jsdom-v16.4.0",
+    "repo": "https://github.com/jsdom/jsdom",
+    "commit": "5279cfda5fe4d52f04b2eb6a801c98d81f9b55da",
+    "must_find": ["CVE-2023-26136", "CVE-2024-37890"],
+    "must_not_find": [],
+    "reachability": {}
+  },
+  {
+    "name": "mocha-v8.0.0",
+    "repo": "https://github.com/mochajs/mocha",
+    "commit": "612fa31228c695f16173ac675f40ccdf26b4cfb5",
+    "must_find": ["CVE-2024-4068", "CVE-2021-44906"],
+    "must_not_find": [],
+    "reachability": {}
+  }
+]

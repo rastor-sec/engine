@@ -36,8 +36,13 @@ type cacheEntry struct {
 	Vulns     []Vulnerability `json:"vulns"`
 }
 
+// cacheSchema invalidates entries when the stored Vulnerability shape gains
+// data that changes reported fields (for example affected ranges, which select
+// the right fix version per release line).
+const cacheSchema = "v2|"
+
 func (c *FileCache) path(purl string) string {
-	sum := sha256.Sum256([]byte(purl))
+	sum := sha256.Sum256([]byte(cacheSchema + purl))
 	return filepath.Join(c.Dir, hex.EncodeToString(sum[:16])+".json")
 }
 

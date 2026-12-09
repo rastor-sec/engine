@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rastor-sec/engine/internal/govulncheck"
@@ -80,8 +81,9 @@ func matchSymbolHit(f model.Finding, hits []govulncheck.Finding) (govulncheck.Fi
 // addUnmatchedGovulncheck turns govulncheck hits with no corresponding SCA
 // finding into findings of their own. That covers the Go standard library
 // (which is never part of the dependency inventory) and modules the inventory
-// missed. Severity is taken from the advisory's CVSS vector; when govulncheck
-// omits it the finding keeps an empty severity instead of inventing one.
+// missed. Severity is taken from the advisory's CVSS vector; Go advisories
+// often omit it, in which case the finding is marked unknown instead of
+// inventing a low score.
 func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Finding) ([]model.Finding, int) {
 	added := 0
 	for _, hit := range hits {
@@ -111,13 +113,21 @@ func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Findin
 			evidence["call_path"] = strings.Join(hit.CallPath, " -> ")
 		}
 		refs := append([]string{hit.OSVID}, hit.Aliases...)
+		severity := hit.Severity
+		if !severity.Valid() {
+			severity = model.SeverityUnknown
+		}
+		purl := "pkg:golang/" + name
+		if hit.Version != "" {
+			purl += "@" + hit.Version
+		}
 		finding := model.Finding{
-			Fingerprint:  model.Fingerprint("sca", "pkg:golang/"+name, hit.OSVID),
+			Fingerprint:  model.Fingerprint("sca", purl, hit.OSVID),
 			Source:       model.SourceSCA,
 			Type:         model.TypeVulnerableDependency,
 			Title:        title,
 			Description:  hit.Summary,
-			Severity:     hit.Severity,
+			Severity:     severity,
 			Reachability: level,
 			ExternalRefs: refs,
 			CVSSScore:    hit.CVSSScore,
@@ -127,7 +137,8 @@ func addUnmatchedGovulncheck(findings []model.Finding, hits []govulncheck.Findin
 			Package: &model.PackageRef{
 				Ecosystem: model.EcosystemGo,
 				Name:      name,
-				PURL:      "pkg:golang/" + name,
+				Version:   hit.Version,
+				PURL:      purl,
 			},
 			Evidence: evidence,
 		}
@@ -187,4 +198,34 @@ func goModulePresent(root string) bool {
 		}
 	}
 	return false
+}
+
+// goModuleDirs returns the directories govulncheck must run in. Monorepos keep
+// their Go modules below the scan root (backend/go.mod, services/api/go.mod),
+// and running govulncheck once at the root would silently cover none of them.
+// A go.work at the root already includes every module it lists, so it is used
+// as the single entry point.
+func goModuleDirs(root string, manifests []string) []string {
+	if info, err := os.Stat(filepath.Join(root, "go.work")); err == nil && !info.IsDir() {
+		return []string{root}
+	}
+	seen := make(map[string]bool)
+	var dirs []string
+	for _, manifest := range manifests {
+		if filepath.Base(filepath.FromSlash(manifest)) != "go.mod" {
+			continue
+		}
+		dir := filepath.Dir(filepath.FromSlash(manifest))
+		abs := root
+		if dir != "." {
+			abs = filepath.Join(root, dir)
+		}
+		if seen[abs] {
+			continue
+		}
+		seen[abs] = true
+		dirs = append(dirs, abs)
+	}
+	sort.Strings(dirs)
+	return dirs
 }

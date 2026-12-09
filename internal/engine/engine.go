@@ -225,19 +225,37 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	}()
 
 	// Symbol-level reachability for Go is provided by govulncheck when the
-	// tool is installed and the scanned directory is a Go module.
-	govulncheckEnabled := e.cfg.GovulncheckEnabled && e.vc.Available() && goModulePresent(opts.Path)
+	// tool is installed. Monorepos can hold several Go modules below the scan
+	// root, so each discovered module is analyzed separately.
+	moduleDirs := goModuleDirs(opts.Path, inventory.Manifests)
+	govulncheckEnabled := e.cfg.GovulncheckEnabled && e.vc.Available() && len(moduleDirs) > 0
 	if govulncheckEnabled {
 		progress("govulncheck", "checking symbol reachability")
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			hits, err := e.vc.Run(ctx, opts.Path)
+			var hits []govulncheck.Finding
+			var errs []string
+			for _, dir := range moduleDirs {
+				moduleHits, err := e.vc.Run(ctx, dir)
+				if err != nil {
+					rel, relErr := filepath.Rel(opts.Path, dir)
+					if relErr != nil || rel == "." {
+						rel = dir
+					}
+					errs = append(errs, fmt.Sprintf("%s: %v", rel, err))
+					continue
+				}
+				hits = append(hits, moduleHits...)
+			}
 			mu.Lock()
-			symbolHits, symbolErr = hits, err
+			symbolHits = hits
+			if len(errs) > 0 {
+				symbolErr = fmt.Errorf("%s", strings.Join(errs, "; "))
+			}
 			mu.Unlock()
 		}()
-	} else if e.cfg.GovulncheckEnabled && goModulePresent(opts.Path) {
+	} else if e.cfg.GovulncheckEnabled && len(moduleDirs) > 0 {
 		warnings = append(warnings, fmt.Sprintf("symbol reachability skipped: govulncheck binary not found at %q", e.cfg.GovulncheckPath))
 	}
 
@@ -288,6 +306,10 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	if unqueryable > 0 {
 		inventory.Coverage.AddReason(fmt.Sprintf("%d dependencies have non-registry versions and were not queried", unqueryable))
 	}
+	if govulncheckEnabled && symbolErr != nil {
+		warnings = append(warnings, fmt.Sprintf("govulncheck incomplete: %v", symbolErr))
+		inventory.Coverage.AddReachabilityReason("govulncheck could not analyze every Go module")
+	}
 	inventory.Coverage.Finalize()
 	reachabilityComplete := inventory.Coverage.ReachabilityComplete
 	if !inventory.Coverage.InventoryComplete {
@@ -330,16 +352,14 @@ func (e *Engine) ScanWithOptions(ctx context.Context, opts ScanOptions) (Report,
 	}
 
 	// Symbol-level reachability (best-effort): govulncheck proves that the
-	// vulnerable function is actually called from an entry point.
+	// vulnerable function is actually called from an entry point. Hits from
+	// modules that did analyze successfully are kept even when another module
+	// failed; the warning and coverage reason above record the limitation.
 	if govulncheckEnabled {
-		if symbolErr != nil {
-			warnings = append(warnings, fmt.Sprintf("govulncheck unavailable: %v", symbolErr))
-		} else {
-			matched := applySymbolReachability(findings, symbolHits)
-			var added int
-			findings, added = addUnmatchedGovulncheck(findings, symbolHits)
-			progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed, %d findings added", len(symbolHits), matched, added))
-		}
+		matched := applySymbolReachability(findings, symbolHits)
+		var added int
+		findings, added = addUnmatchedGovulncheck(findings, symbolHits)
+		progress("govulncheck", fmt.Sprintf("%d hits, %d confirmed, %d findings added", len(symbolHits), matched, added))
 	}
 
 	// JS/TS usage evidence: record which symbols of each npm package are used.
@@ -482,14 +502,15 @@ func mergeFindings(existing, duplicate model.Finding) model.Finding {
 
 // buildFinding converts an OSV vulnerability for a dependency into a finding.
 func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
+	fixVersion := v.FixVersionFor(dep.Ecosystem, dep.Name, dep.Version)
 	evidence := map[string]any{
 		"package":   dep.Name,
 		"version":   dep.Version,
 		"ecosystem": string(dep.Ecosystem),
 		"file":      dep.FilePath,
 	}
-	if v.FixedVersion != "" {
-		evidence["fixed_version"] = v.FixedVersion
+	if fixVersion != "" {
+		evidence["fixed_version"] = fixVersion
 	}
 	f := model.Finding{
 		Fingerprint:       model.Fingerprint("sca", dep.PURL, v.ID),
@@ -503,7 +524,7 @@ func buildFinding(dep model.Dependency, v osv.Vulnerability) model.Finding {
 		ExternalRefs:      externalRefs(v),
 		CVSSScore:         v.CVSSScore,
 		CVSSVector:        v.CVSSVector,
-		FixVersion:        v.FixedVersion,
+		FixVersion:        fixVersion,
 		ToolVersion:       "osv",
 		Direct:            dep.Direct,
 		DependencyScope:   dep.Scope,

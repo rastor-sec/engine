@@ -69,6 +69,8 @@ type Finding struct {
 	FixedVersion string
 	// Module is the vulnerable module path.
 	Module string
+	// Version is the vulnerable module version reported by govulncheck.
+	Version string
 	// Package is the vulnerable package.
 	Package string
 	// Function is the vulnerable symbol (empty when the finding is
@@ -174,8 +176,33 @@ func Parse(data []byte) ([]Finding, error) {
 		}
 	}
 
+	// govulncheck emits one finding object per trace. A single advisory can
+	// appear first as a module-level hit and later with a full symbol trace, so
+	// entries are merged per advisory and module; keeping the first one would
+	// silently downgrade the evidence to "module imported".
 	out := make([]Finding, 0, len(rawFindings))
+	index := make(map[string]int, len(rawFindings))
 	for _, raw := range rawFindings {
+		module := ""
+		if len(raw.Trace) > 0 {
+			module = raw.Trace[0].Module
+		}
+		key := raw.OSV + "\x00" + module
+		if idx, ok := index[key]; ok {
+			if len(raw.Trace) > 0 {
+				if out[idx].Version == "" {
+					out[idx].Version = raw.Trace[0].Version
+				}
+				if out[idx].Package == "" {
+					out[idx].Package = raw.Trace[0].Package
+				}
+			}
+			if out[idx].Function == "" && symbolTrace(raw.Trace) {
+				out[idx].Function = raw.Trace[0].Function
+				out[idx].CallPath = traceCallPath(raw.Trace)
+			}
+			continue
+		}
 		finding := Finding{OSVID: raw.OSV, FixedVersion: raw.FixedVersion}
 		if osv, ok := osvByID[raw.OSV]; ok {
 			finding.Aliases = osv.Aliases
@@ -201,19 +228,31 @@ func Parse(data []byte) ([]Finding, error) {
 		// imported.
 		if len(raw.Trace) > 0 {
 			finding.Module = raw.Trace[0].Module
+			finding.Version = raw.Trace[0].Version
 			finding.Package = raw.Trace[0].Package
 		}
-		if len(raw.Trace) > 1 && raw.Trace[0].Function != "" {
+		if symbolTrace(raw.Trace) {
 			finding.Function = raw.Trace[0].Function
-			var callPath []string
-			for i := len(raw.Trace) - 1; i >= 0; i-- {
-				if raw.Trace[i].Function != "" {
-					callPath = append(callPath, raw.Trace[i].Function)
-				}
-			}
-			finding.CallPath = callPath
+			finding.CallPath = traceCallPath(raw.Trace)
 		}
+		index[key] = len(out)
 		out = append(out, finding)
 	}
 	return out, nil
+}
+
+// symbolTrace reports whether the trace proves the vulnerable symbol is called.
+func symbolTrace(trace []wireTraceFrame) bool {
+	return len(trace) > 1 && trace[0].Function != ""
+}
+
+// traceCallPath orders frames from the caller to the vulnerable symbol.
+func traceCallPath(trace []wireTraceFrame) []string {
+	path := make([]string, 0, len(trace))
+	for i := len(trace) - 1; i >= 0; i-- {
+		if trace[i].Function != "" {
+			path = append(path, trace[i].Function)
+		}
+	}
+	return path
 }
